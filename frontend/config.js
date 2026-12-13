@@ -7,7 +7,9 @@
   const defaultLocalApi = `http://${host}:8080/api`;
 
   window.APP_CONFIG = {
-    API_BASE_URL: isLocal ? defaultLocalApi : "https://your-backend-service.onrender.com/api",
+    API_BASE_URL: isLocal
+      ? defaultLocalApi
+      : "https://paytm-merchant-intelligence-1.onrender.com/api",
     GOOGLE_CLIENT_ID: "",
   };
 })();

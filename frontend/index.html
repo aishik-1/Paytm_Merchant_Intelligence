@@ -1,12 +1,353 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Paytm Merchant Intelligence</title><link rel="stylesheet" href="styles.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script></head>
-<body><aside class="sidebar"><div class="logo">P <span>Merchant Intelligence</span></div><div class="merchant">MS　<strong>Metro Stores</strong><small>Demo merchant</small></div><nav><a class="active" href="#overview">Overview</a><a href="#transactions">Transactions</a><a href="#assistant">AI Assistant</a></nav><small class="side-note">● Synthetic demo environment</small></aside>
-<main id="overview"><header><div><small>MERCHANT WORKSPACE</small><h1>Overview</h1></div><span class="pill">DEMO DATA</span></header>
-<section class="welcome"><div><h2>Good to see you, Metro Stores</h2><p>Here is your payment activity at a glance.</p></div><button id="refresh">↻ Refresh</button></section>
-<section class="metrics"><article><small>Successful payment value</small><strong id="totalValue">—</strong><small>From available demo records</small></article><article><small>Total transactions</small><strong id="totalCount">—</strong><small>All statuses</small></article><article><small>Success rate</small><strong id="successRate">—</strong><small>Successful / all transactions</small></article><article><small>Failed transactions</small><strong id="failedCount">—</strong><small>Worth reviewing</small></article></section>
-<section class="grid"><article class="panel"><small>PERFORMANCE</small><h3>Successful payment value</h3><canvas id="salesChart"></canvas></article><article class="panel"><small>INTELLIGENCE</small><h3>Merchant insight</h3><div class="insight"><b id="topMethod">Loading...</b><p id="insightText">Analysing transaction data.</p></div></article></section>
-<section class="panel" id="transactions"><div class="table-head"><div><small>RECENT ACTIVITY</small><h3>Transactions</h3></div><select id="filter"><option value="">All statuses</option><option>SUCCESS</option><option>FAILED</option><option>PENDING</option></select></div><div class="scroll"><table><thead><tr><th>Reference</th><th>Customer</th><th>Method</th><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="6">Loading...</td></tr></tbody></table></div></section>
-<section class="panel" id="assistant"><small>AI MERCHANT ASSISTANT</small><h3>Ask your business anything</h3><p class="muted">Ask a question about the available transaction data.</p><div class="chips"><button class="chip">How much did I receive today?</button><button class="chip">How many transactions failed?</button><button class="chip">What is my success rate?</button></div><form id="askForm"><input id="question" maxlength="500" placeholder="Ask about your payment activity..." required><button>Ask assistant →</button></form><div id="answer" class="answer">The baseline assistant is ready.</div><small class="muted">Rule-based baseline using synthetic data. Not a live Paytm service or a trained LLM.</small></section>
-<footer>Independent concept prototype · Not an official Paytm product</footer></main><script src="app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paytm Merchant Intelligence</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="loginGate" class="login-gate">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="logo-mark">P</div>
+        <div>
+          <small>MERCHANT INTELLIGENCE</small>
+          <h1>Sign in to your workspace</h1>
+        </div>
+      </div>
+
+      <p class="login-copy">
+        Understand your payment mix, monitor failed transactions, reconcile settlements,
+        and ask your AI Merchant Assistant backed by verified database metrics.
+      </p>
+
+      <div id="googleBtnWrap" class="google-btn-wrap">
+        <div id="googleBtnContainer"></div>
+        <div id="googleSetupHint" class="setup-hint hidden">
+          <strong>Google Sign-In not configured yet</strong>
+          <span>Set <code>GOOGLE_CLIENT_ID</code> on your backend to activate live Google OAuth.</span>
+        </div>
+      </div>
+
+      <div id="demoDivider" class="login-divider hidden"><span>or</span></div>
+      <button id="demoLoginBtn" class="btn-demo hidden" type="button">
+        Continue as Demo Merchant (Local Preview)
+      </button>
+
+      <div id="authStatus" class="auth-status hidden"></div>
+
+      <div class="login-footer">
+        Protected with Google Identity Services &amp; signed backend JWT sessions · Synthetic demo data
+      </div>
+    </div>
+  </div>
+
+  <div id="appShell" class="hidden">
+  <aside class="sidebar">
+    <div class="logo">P <span>Merchant Intelligence</span></div>
+    <div class="merchant">
+      <div class="merchant-profile">
+        <img id="userAvatar" class="user-avatar hidden" alt="User avatar">
+        <div id="userInitials" class="user-initials">MS</div>
+        <div class="merchant-meta">
+          <strong id="userName">Metro Stores</strong>
+          <small id="userEmail">Demo merchant</small>
+        </div>
+      </div>
+      <button id="logoutBtn" class="btn-logout" type="button">Sign out</button>
+    </div>
+    <nav>
+      <a class="active" href="#overview">Overview</a>
+      <a href="#smart-analytics">Smart Analytics</a>
+      <a href="#growth-insights">Growth Insights</a>
+      <a href="#reconciliation">Reconciliation</a>
+      <a href="#transactions">Transactions</a>
+      <a href="#assistant">AI Assistant</a>
+    </nav>
+    <small class="side-note">&#9679; Synthetic demo environment</small>
+  </aside>
+
+  <main id="overview">
+    <header>
+      <div>
+        <small>MERCHANT WORKSPACE</small>
+        <h1>Overview</h1>
+      </div>
+      <span class="pill">DEMO DATA</span>
+    </header>
+
+    <section class="welcome">
+      <div>
+        <h2>Good to see you, Metro Stores</h2>
+        <p>Payment mix performance, transaction health, and operational insights.</p>
+      </div>
+      <button id="refresh" class="btn-secondary" type="button">&#8635; Refresh</button>
+    </section>
+
+    <section class="metrics">
+      <article>
+        <small>Successful payment value</small>
+        <strong id="totalValue">&mdash;</strong>
+        <small>Verified settled &amp; pending receipts</small>
+      </article>
+      <article>
+        <small>Total transactions</small>
+        <strong id="totalCount">&mdash;</strong>
+        <small>90-day synthetic window</small>
+      </article>
+      <article>
+        <small>Success rate</small>
+        <strong id="successRate">&mdash;</strong>
+        <small>Successful / all transactions</small>
+      </article>
+      <article>
+        <small>Failed transactions</small>
+        <strong id="failedCount">&mdash;</strong>
+        <small>Requires root-cause review</small>
+      </article>
+    </section>
+
+    <section class="grid">
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <small>PERFORMANCE TREND</small>
+            <h3>Successful payment value</h3>
+          </div>
+          <div class="segmented" role="group" aria-label="Analytics granularity">
+            <button class="seg-btn active" data-granularity="daily" type="button">Daily</button>
+            <button class="seg-btn" data-granularity="weekly" type="button">Weekly</button>
+            <button class="seg-btn" data-granularity="monthly" type="button">Monthly</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="salesChart"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head">
+          <div>
+            <small>PAYMENT MIX</small>
+            <h3>Channel breakdown</h3>
+          </div>
+        </div>
+        <div class="mix-layout">
+          <div class="doughnut-wrap">
+            <canvas id="mixChart"></canvas>
+          </div>
+          <div id="mixLegend" class="mix-legend"></div>
+        </div>
+        <div class="insight">
+          <b id="topMethod">Loading...</b>
+          <p id="insightText">Analysing transaction data.</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel" id="smart-analytics">
+      <div class="panel-head">
+        <div>
+          <small>SMART ANALYTICS</small>
+          <h3>Period Comparisons, Failure Diagnostics &amp; Anomalies</h3>
+        </div>
+      </div>
+      <div id="businessSummary" class="summary-banner">Generating period summary...</div>
+
+      <div class="comparison-grid" id="periodComparisons"></div>
+
+      <div class="grid">
+        <div class="subpanel">
+          <h4>Channel Reliability &amp; MDR Cost</h4>
+          <div class="scroll">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Txns</th>
+                  <th>Fail Rate</th>
+                  <th>Fees Paid</th>
+                  <th>Top Failure</th>
+                </tr>
+              </thead>
+              <tbody id="channelReliabilityRows">
+                <tr><td colspan="5">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="subpanel">
+          <h4>Top Failure Causes &amp; Unusual Patterns</h4>
+          <div id="failureReasonsList" class="reason-list"></div>
+          <div id="anomalyList" class="anomaly-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="growth-insights">
+      <div class="panel-head">
+        <div>
+          <small>MERCHANT GROWTH INSIGHTS &middot; WIN THE PAYMENT MIX</small>
+          <h3>Peak Windows &amp; Actionable Recommendations</h3>
+        </div>
+      </div>
+
+      <div class="metrics growth-kpis" id="growthKpis"></div>
+      <div class="recommendations-grid" id="recommendationsGrid"></div>
+    </section>
+
+    <section class="panel" id="reconciliation">
+      <div class="table-head">
+        <div>
+          <small>SMART RECONCILIATION</small>
+          <h3>Settlement Summary, Batches &amp; Discrepancies</h3>
+        </div>
+        <select id="reconFilter" aria-label="Filter reconciliation exceptions">
+          <option value="">All exceptions</option>
+          <option value="DISCREPANCY">DISCREPANCY</option>
+          <option value="UNMATCHED">UNMATCHED</option>
+          <option value="PENDING_SETTLEMENT">PENDING_SETTLEMENT</option>
+        </select>
+      </div>
+
+      <div class="metrics growth-kpis" id="reconKpis"></div>
+
+      <div class="grid">
+        <div class="subpanel">
+          <h4>Unmatched &amp; Discrepancy Queue</h4>
+          <div class="scroll">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Channel</th>
+                  <th>Status</th>
+                  <th>Expected Net</th>
+                  <th>Settled</th>
+                  <th>Variance</th>
+                </tr>
+              </thead>
+              <tbody id="reconExceptionRows">
+                <tr><td colspan="6">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="subpanel">
+          <h4>Recent Settlement Batches</h4>
+          <div class="scroll">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Batch ID</th>
+                  <th>Txns</th>
+                  <th>Gross</th>
+                  <th>Settled</th>
+                  <th>Flags</th>
+                </tr>
+              </thead>
+              <tbody id="reconBatchRows">
+                <tr><td colspan="5">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="transactions">
+      <div class="table-head">
+        <div>
+          <small>TRANSACTION EXPLORER</small>
+          <h3>Transactions</h3>
+        </div>
+        <div class="filtered-summary" id="filteredSummary">Loading summary...</div>
+      </div>
+
+      <div class="filters-bar">
+        <input id="searchInput" type="search" placeholder="Search reference, customer, or failure reason..." aria-label="Search transactions">
+        <select id="statusFilter" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          <option value="SUCCESS">SUCCESS</option>
+          <option value="FAILED">FAILED</option>
+          <option value="PENDING">PENDING</option>
+        </select>
+        <select id="methodFilter" aria-label="Filter by payment method">
+          <option value="">All methods</option>
+          <option value="UPI">UPI</option>
+          <option value="CARD">CARD</option>
+          <option value="WALLET">WALLET</option>
+          <option value="NETBANKING">NETBANKING</option>
+        </select>
+        <input id="fromDate" type="date" aria-label="From date">
+        <input id="toDate" type="date" aria-label="To date">
+        <button id="resetFilters" class="btn-secondary" type="button">Reset</button>
+      </div>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Customer</th>
+              <th>Channel / Method</th>
+              <th>Date &amp; Time</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Settlement / Note</th>
+            </tr>
+          </thead>
+          <tbody id="rows">
+            <tr><td colspan="7">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <span id="pageInfo" class="muted">Page 1</span>
+        <div class="pagination-actions">
+          <button id="prevPage" class="btn-secondary" type="button" disabled>&larr; Previous</button>
+          <button id="nextPage" class="btn-secondary" type="button" disabled>Next &rarr;</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="assistant">
+      <div class="panel-head">
+        <div>
+          <small>AI MERCHANT ASSISTANT</small>
+          <h3>Ask your business anything</h3>
+        </div>
+        <span id="assistantMode" class="badge badge-neutral">READY</span>
+      </div>
+      <p class="muted">Every financial figure is queried from MySQL first; the AI never invents numbers.</p>
+      <div class="chips">
+        <button class="chip" type="button">How much money did I receive today?</button>
+        <button class="chip" type="button">Which day had the highest transaction value?</button>
+        <button class="chip" type="button">How many transactions failed this week?</button>
+        <button class="chip" type="button">Summarise my monthly performance.</button>
+        <button class="chip" type="button">Which payment channel performs best?</button>
+        <button class="chip" type="button">Any settlement discrepancies?</button>
+      </div>
+      <form id="askForm">
+        <input id="question" maxlength="500" placeholder="Ask about your payment activity, failures, or settlements..." required>
+        <button type="submit">Ask assistant &rarr;</button>
+      </form>
+      <div id="answer" class="answer">Ask a question above to inspect live backend-verified answers.</div>
+      <div id="verifiedFacts" class="facts-strip"></div>
+      <small id="assistantDisclaimer" class="muted">Backend-verified metrics on synthetic demo data.</small>
+    </section>
+
+    <footer>Independent concept prototype &middot; Not an official Paytm product</footer>
+  </main>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

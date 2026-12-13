@@ -1,23 +1,181 @@
 package com.example.merchantintelligence.model;
-import jakarta.persistence.*;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-@Entity @Table(name="transactions")
+
+/**
+ * Represents a merchant payment transaction with payment-mix and settlement metadata.
+ */
+@Entity
+@Table(
+    name = "transactions",
+    indexes = {
+      @Index(name = "idx_transactions_time", columnList = "transaction_time"),
+      @Index(name = "idx_transactions_status", columnList = "status"),
+      @Index(name = "idx_transactions_method", columnList = "payment_method"),
+      @Index(name = "idx_transactions_settlement", columnList = "settlement_status")
+    }
+)
 public class Transaction {
-  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
-  @Column(nullable=false, unique=true) private String referenceId;
-  @Column(nullable=false) private String customerLabel;
-  @Column(nullable=false) private String paymentMethod;
-  @Column(nullable=false, precision=12, scale=2) private BigDecimal amount;
-  @Column(nullable=false) private String status;
-  @Column(nullable=false) private LocalDateTime transactionTime;
-  public Transaction() {}
-  public Transaction(String ref,String customer,String method,BigDecimal amount,String status,LocalDateTime time) {
-    this.referenceId=ref; this.customerLabel=customer; this.paymentMethod=method;
-    this.amount=amount; this.status=status; this.transactionTime=time;
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  @Column(name = "reference_id", nullable = false, unique = true, length = 64)
+  private String referenceId;
+
+  @Column(name = "customer_label", nullable = false, length = 120)
+  private String customerLabel;
+
+  @Column(name = "payment_method", nullable = false, length = 40)
+  private String paymentMethod;
+
+  @Column(name = "payment_channel", length = 60)
+  private String paymentChannel;
+
+  @Column(nullable = false, precision = 12, scale = 2)
+  private BigDecimal amount;
+
+  @Column(name = "fee_amount", precision = 12, scale = 2)
+  private BigDecimal feeAmount;
+
+  @Column(name = "settled_amount", precision = 12, scale = 2)
+  private BigDecimal settledAmount;
+
+  @Column(nullable = false, length = 30)
+  private String status;
+
+  @Column(name = "failure_reason", length = 120)
+  private String failureReason;
+
+  @Column(name = "settlement_status", length = 40)
+  private String settlementStatus;
+
+  @Column(name = "settlement_batch_id", length = 64)
+  private String settlementBatchId;
+
+  @Column(name = "transaction_time", nullable = false)
+  private LocalDateTime transactionTime;
+
+  @Column(name = "settled_at")
+  private LocalDateTime settledAt;
+
+  public Transaction() {
   }
-  public Long getId(){return id;} public String getReferenceId(){return referenceId;}
-  public String getCustomerLabel(){return customerLabel;} public String getPaymentMethod(){return paymentMethod;}
-  public BigDecimal getAmount(){return amount;} public String getStatus(){return status;}
-  public LocalDateTime getTransactionTime(){return transactionTime;}
+
+  public Transaction(
+      String referenceId,
+      String customerLabel,
+      String paymentMethod,
+      BigDecimal amount,
+      String status,
+      LocalDateTime transactionTime) {
+    this(
+        referenceId,
+        customerLabel,
+        paymentMethod,
+        paymentMethod,
+        amount,
+        BigDecimal.ZERO,
+        "SUCCESS".equalsIgnoreCase(status) ? amount : BigDecimal.ZERO,
+        status,
+        null,
+        "SUCCESS".equalsIgnoreCase(status) ? "SETTLED" : "NOT_APPLICABLE",
+        null,
+        transactionTime,
+        "SUCCESS".equalsIgnoreCase(status) ? transactionTime.plusDays(1) : null);
+  }
+
+  public Transaction(
+      String referenceId,
+      String customerLabel,
+      String paymentMethod,
+      String paymentChannel,
+      BigDecimal amount,
+      BigDecimal feeAmount,
+      BigDecimal settledAmount,
+      String status,
+      String failureReason,
+      String settlementStatus,
+      String settlementBatchId,
+      LocalDateTime transactionTime,
+      LocalDateTime settledAt) {
+    this.referenceId = referenceId;
+    this.customerLabel = customerLabel;
+    this.paymentMethod = paymentMethod;
+    this.paymentChannel = paymentChannel;
+    this.amount = amount;
+    this.feeAmount = feeAmount;
+    this.settledAmount = settledAmount;
+    this.status = status;
+    this.failureReason = failureReason;
+    this.settlementStatus = settlementStatus;
+    this.settlementBatchId = settlementBatchId;
+    this.transactionTime = transactionTime;
+    this.settledAt = settledAt;
+  }
+
+  public Long getId() {
+    return id;
+  }
+
+  public String getReferenceId() {
+    return referenceId;
+  }
+
+  public String getCustomerLabel() {
+    return customerLabel;
+  }
+
+  public String getPaymentMethod() {
+    return paymentMethod;
+  }
+
+  public String getPaymentChannel() {
+    return paymentChannel;
+  }
+
+  public BigDecimal getAmount() {
+    return amount;
+  }
+
+  public BigDecimal getFeeAmount() {
+    return feeAmount;
+  }
+
+  public BigDecimal getSettledAmount() {
+    return settledAmount;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public String getFailureReason() {
+    return failureReason;
+  }
+
+  public String getSettlementStatus() {
+    return settlementStatus;
+  }
+
+  public String getSettlementBatchId() {
+    return settlementBatchId;
+  }
+
+  public LocalDateTime getTransactionTime() {
+    return transactionTime;
+  }
+
+  public LocalDateTime getSettledAt() {
+    return settledAt;
+  }
 }

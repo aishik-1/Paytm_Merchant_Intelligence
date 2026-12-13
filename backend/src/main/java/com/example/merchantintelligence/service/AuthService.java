@@ -1,0 +1,131 @@
+package com.example.merchantintelligence.service;
+
+import com.example.merchantintelligence.dto.AuthConfigResponse;
+import com.example.merchantintelligence.dto.AuthResponse;
+import com.example.merchantintelligence.dto.UserProfileResponse;
+import com.example.merchantintelligence.model.MerchantUser;
+import com.example.merchantintelligence.repository.MerchantUserRepository;
+import com.example.merchantintelligence.security.GoogleTokenVerifier;
+import com.example.merchantintelligence.security.GoogleTokenVerifier.GoogleUserClaims;
+import com.example.merchantintelligence.security.JwtSessionService;
+import java.time.LocalDateTime;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+
+/**
+ * Handles Google Sign-In verification, user provisioning, and backend session issuance.
+ */
+@Service
+public class AuthService {
+
+  private static final String DEMO_SUB = "DEMO-MERCHANT-LOCAL";
+  private static final String DEMO_EMAIL = "demo@metrostores.local";
+
+  private final String googleClientId;
+  private final Boolean explicitDemoLoginFlag;
+  private final MerchantUserRepository userRepository;
+  private final GoogleTokenVerifier googleTokenVerifier;
+  private final JwtSessionService jwtSessionService;
+
+  public AuthService(
+      @Value("${app.auth.google-client-id:}") String googleClientId,
+      @Value("${app.auth.demo-login-enabled:}") String demoLoginFlag,
+      MerchantUserRepository userRepository,
+      GoogleTokenVerifier googleTokenVerifier,
+      JwtSessionService jwtSessionService) {
+    this.googleClientId = googleClientId == null ? "" : googleClientId.trim();
+    this.explicitDemoLoginFlag = parseOptionalBoolean(demoLoginFlag);
+    this.userRepository = userRepository;
+    this.googleTokenVerifier = googleTokenVerifier;
+    this.jwtSessionService = jwtSessionService;
+  }
+
+  public AuthConfigResponse getConfig() {
+    return new AuthConfigResponse(
+        isGoogleEnabled(),
+        isGoogleEnabled() ? googleClientId : "",
+        isDemoLoginEnabled()
+    );
+  }
+
+  public AuthResponse loginWithGoogle(String idToken) {
+    if (!isGoogleEnabled()) {
+      throw new IllegalStateException("Google Sign-In is not configured. Set GOOGLE_CLIENT_ID on the server.");
+    }
+
+    GoogleUserClaims claims = googleTokenVerifier.verifyIdToken(idToken, googleClientId);
+    LocalDateTime now = LocalDateTime.now();
+
+    MerchantUser user = userRepository.findByGoogleSub(claims.subject())
+        .orElseGet(() -> userRepository.findByEmailIgnoreCase(claims.email()).orElse(null));
+
+    if (user == null) {
+      user = new MerchantUser(
+          claims.subject(),
+          claims.email(),
+          claims.fullName(),
+          claims.pictureUrl(),
+          "Metro Stores",
+          "GOOGLE",
+          now,
+          now
+      );
+    } else {
+      user.recordLogin(claims.fullName(), claims.pictureUrl(), now);
+    }
+
+    MerchantUser saved = userRepository.save(user);
+    String token = jwtSessionService.issueToken(saved);
+    return new AuthResponse(token, UserProfileResponse.from(saved));
+  }
+
+  public AuthResponse loginAsDemoMerchant() {
+    if (!isDemoLoginEnabled()) {
+      throw new AccessDeniedException("Demo preview sign-in is disabled when Google Sign-In is enforced.");
+    }
+
+    LocalDateTime now = LocalDateTime.now();
+    MerchantUser user = userRepository.findByGoogleSub(DEMO_SUB)
+        .orElseGet(() -> new MerchantUser(
+            DEMO_SUB,
+            DEMO_EMAIL,
+            "Metro Stores (Demo)",
+            null,
+            "Metro Stores",
+            "DEMO_PREVIEW",
+            now,
+            now
+        ));
+
+    user.recordLogin("Metro Stores (Demo)", null, now);
+    MerchantUser saved = userRepository.save(user);
+    String token = jwtSessionService.issueToken(saved);
+    return new AuthResponse(token, UserProfileResponse.from(saved));
+  }
+
+  public UserProfileResponse getProfile(String subject) {
+    return userRepository.findByGoogleSub(subject)
+        .map(UserProfileResponse::from)
+        .orElseThrow(() -> new IllegalArgumentException("Authenticated user record not found."));
+  }
+
+  public boolean isGoogleEnabled() {
+    return !googleClientId.isBlank();
+  }
+
+  public boolean isDemoLoginEnabled() {
+    if (explicitDemoLoginFlag != null) {
+      return explicitDemoLoginFlag;
+    }
+    // Allow local demo preview automatically only until a real Google Client ID is configured.
+    return !isGoogleEnabled();
+  }
+
+  private Boolean parseOptionalBoolean(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    return Boolean.parseBoolean(raw.trim());
+  }
+}

@@ -1,23 +1,768 @@
-const API="http://localhost:8080/api";let chart;
-const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(Number(n||0));
-async function get(path,options={}){const r=await fetch(API+path,{headers:{"Content-Type":"application/json"},...options});if(!r.ok)throw Error(await r.text());return r.json()}
-function safe(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function load(){
- try{
-  const [d,ins,daily]=await Promise.all([get("/dashboard"),get("/insights"),get("/analytics/daily")]);
-  document.getElementById("totalValue").textContent=money(d.totalTransactionValue);
-  document.getElementById("totalCount").textContent=d.totalTransactions;
-  document.getElementById("successRate").textContent=d.successRate+"%";
-  document.getElementById("failedCount").textContent=d.failedTransactions;
-  document.getElementById("topMethod").textContent="Leading method: "+ins.topPaymentMethod;
-  document.getElementById("insightText").textContent=ins.message;
-  if(chart)chart.destroy();
-  chart=new Chart(document.getElementById("salesChart"),{type:"line",data:{labels:daily.map(x=>x.date),datasets:[{data:daily.map(x=>Number(x.total)),borderColor:"#1769aa",backgroundColor:"rgba(23,105,170,.10)",fill:true,tension:.3}]},options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
-  await loadRows();
- }catch(e){document.getElementById("answer").textContent="Could not load backend. Start Spring Boot and MySQL. "+e.message}
+const API_BASE = window.APP_CONFIG?.API_BASE_URL || "http://localhost:8080/api";
+const SESSION_STORAGE_KEY = "pmi_session";
+
+const MIX_COLORS = {
+  UPI: "#00baf2",
+  CARD: "#1769aa",
+  WALLET: "#16845b",
+  NETBANKING: "#64748b",
+};
+
+const state = {
+  granularity: "daily",
+  page: 0,
+  size: 12,
+  totalPages: 0,
+  authConfig: null,
+  session: null,
+};
+
+let salesChart;
+let mixChart;
+let searchTimer;
+let latestReconciliation = null;
+
+function loadStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
 }
-async function loadRows(){const s=document.getElementById("filter").value;const list=await get("/transactions"+(s?"?status="+s:""));document.getElementById("rows").innerHTML=list.map(t=>`<tr><td>${safe(t.referenceId)}</td><td>${safe(t.customerLabel)}</td><td>${safe(t.paymentMethod)}</td><td>${new Date(t.transactionTime).toLocaleString("en-IN")}</td><td>${money(t.amount)}</td><td class="${safe(t.status)} status">${safe(t.status)}</td></tr>`).join("")||'<tr><td colspan="6">No transactions found</td></tr>'}
-document.getElementById("refresh").onclick=load;document.getElementById("filter").onchange=loadRows;
-document.getElementById("askForm").onsubmit=async e=>{e.preventDefault();const out=document.getElementById("answer");out.textContent="Checking transaction data...";try{const r=await get("/assistant",{method:"POST",body:JSON.stringify({question:document.getElementById("question").value})});out.textContent=r.answer}catch(err){out.textContent="Assistant error: "+err.message}};
-document.querySelectorAll(".chip").forEach(b=>b.onclick=()=>{document.getElementById("question").value=b.textContent;document.getElementById("askForm").requestSubmit()});
-load();
+
+function saveSession(authResponse) {
+  state.session = authResponse;
+  sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authResponse));
+}
+
+function clearSession() {
+  state.session = null;
+  sessionStorage.removeItem(SESSION_STORAGE_KEY);
+}
+
+function showAuthError(message) {
+  const statusEl = document.getElementById("authStatus");
+  statusEl.textContent = message;
+  statusEl.classList.remove("hidden");
+}
+
+function clearAuthError() {
+  const statusEl = document.getElementById("authStatus");
+  statusEl.textContent = "";
+  statusEl.classList.add("hidden");
+}
+
+function initialsFor(name) {
+  const parts = String(name || "MS").trim().split(/\s+/);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "MS";
+}
+
+function applyUserProfile(user) {
+  const nameEl = document.getElementById("userName");
+  const emailEl = document.getElementById("userEmail");
+  const avatarEl = document.getElementById("userAvatar");
+  const initialsEl = document.getElementById("userInitials");
+
+  nameEl.textContent = user.fullName || user.merchantName || "Metro Stores";
+  emailEl.textContent = user.email || "";
+  initialsEl.textContent = initialsFor(user.fullName || user.merchantName);
+
+  if (user.pictureUrl) {
+    avatarEl.src = user.pictureUrl;
+    avatarEl.classList.remove("hidden");
+    initialsEl.classList.add("hidden");
+  } else {
+    avatarEl.classList.add("hidden");
+    initialsEl.classList.remove("hidden");
+  }
+}
+
+function showLoginGate() {
+  document.getElementById("appShell").classList.add("hidden");
+  document.getElementById("loginGate").classList.remove("hidden");
+}
+
+function showWorkspace(user) {
+  applyUserProfile(user);
+  document.getElementById("loginGate").classList.add("hidden");
+  document.getElementById("appShell").classList.remove("hidden");
+}
+
+async function handleGoogleCredentialResponse(response) {
+  clearAuthError();
+  try {
+    const auth = await apiRequest("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ idToken: response.credential }),
+      skipAuthHeader: true,
+    });
+    saveSession(auth);
+    showWorkspace(auth.user);
+    await loadDashboard();
+  } catch (err) {
+    showAuthError(`Google sign-in failed: ${err.message}`);
+  }
+}
+
+function renderGoogleSignInButton(clientId, retries = 15) {
+  const container = document.getElementById("googleBtnContainer");
+  if (window.google?.accounts?.id) {
+    container.innerHTML = "";
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: handleGoogleCredentialResponse,
+    });
+    window.google.accounts.id.renderButton(container, {
+      theme: "outline",
+      size: "large",
+      shape: "pill",
+      width: 320,
+      text: "signin_with",
+    });
+    return;
+  }
+
+  if (retries > 0) {
+    setTimeout(() => renderGoogleSignInButton(clientId, retries - 1), 250);
+  } else {
+    showAuthError("Google Identity script could not load. Check your internet connection.");
+  }
+}
+
+async function handleDemoLogin() {
+  clearAuthError();
+  try {
+    const auth = await apiRequest("/auth/demo", {
+      method: "POST",
+      skipAuthHeader: true,
+    });
+    saveSession(auth);
+    showWorkspace(auth.user);
+    await loadDashboard();
+  } catch (err) {
+    showAuthError(`Demo sign-in failed: ${err.message}`);
+  }
+}
+
+function handleLogout() {
+  clearSession();
+  if (window.google?.accounts?.id) {
+    window.google.accounts.id.disableAutoSelect();
+  }
+  showLoginGate();
+}
+
+function formatCurrency(value, maximumFractionDigits = 0) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits,
+  }).format(Number(value || 0));
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[char]));
+}
+
+async function apiRequest(path, options = {}) {
+  const { skipAuthHeader = false, ...fetchOptions } = options;
+  const headers = {
+    "Content-Type": "application/json",
+    ...(fetchOptions.headers || {}),
+  };
+
+  if (!skipAuthHeader && state.session?.token) {
+    headers.Authorization = `Bearer ${state.session.token}`;
+  }
+
+  const response = await fetch(API_BASE + path, {
+    ...fetchOptions,
+    headers,
+  });
+
+  if (response.status === 401 && !skipAuthHeader) {
+    clearSession();
+    showLoginGate();
+    showAuthError("Your session expired. Please sign in again.");
+    throw new Error("Unauthorized");
+  }
+
+  if (!response.ok) {
+    const rawBody = await response.text();
+    let errorMessage = rawBody || `Request failed (${response.status})`;
+    try {
+      const parsed = JSON.parse(rawBody);
+      if (parsed && parsed.message) {
+        errorMessage = parsed.message;
+      }
+    } catch {
+      // Keep rawBody fallback when response is not JSON
+    }
+    throw new Error(errorMessage);
+  }
+
+  return response.json();
+}
+
+function renderSalesChart(periodMetrics) {
+  if (salesChart) {
+    salesChart.destroy();
+  }
+
+  const canvas = document.getElementById("salesChart");
+  salesChart = new Chart(canvas, {
+    type: state.granularity === "daily" ? "line" : "bar",
+    data: {
+      labels: periodMetrics.map((point) => point.label),
+      datasets: [
+        {
+          label: "Successful Volume",
+          data: periodMetrics.map((point) => Number(point.totalAmount)),
+          borderColor: "#1769aa",
+          backgroundColor:
+            state.granularity === "daily"
+              ? "rgba(23, 105, 170, 0.12)"
+              : "rgba(23, 105, 170, 0.85)",
+          borderRadius: 6,
+          fill: state.granularity === "daily",
+          tension: 0.3,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            afterLabel(context) {
+              const point = periodMetrics[context.dataIndex];
+              return `${point.transactionCount} txns · ${point.successRate}% success`;
+            },
+          },
+        },
+      },
+      scales: {
+        y: { beginAtZero: true },
+      },
+    },
+  });
+}
+
+function renderPaymentMixChart(methodTotals) {
+  if (mixChart) {
+    mixChart.destroy();
+  }
+
+  const entries = Object.entries(methodTotals || {});
+  const totalAmount = entries.reduce((sum, [, val]) => sum + Number(val || 0), 0);
+  const labels = entries.map(([method]) => method);
+  const values = entries.map(([, val]) => Number(val));
+  const colors = labels.map((label) => MIX_COLORS[label] || "#94a3b8");
+
+  mixChart = new Chart(document.getElementById("mixChart"), {
+    type: "doughnut",
+    data: {
+      labels,
+      datasets: [
+        {
+          data: values,
+          backgroundColor: colors,
+          borderWidth: 2,
+          borderColor: "#ffffff",
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "66%",
+      plugins: {
+        legend: { display: false },
+      },
+    },
+  });
+
+  const legendEl = document.getElementById("mixLegend");
+  legendEl.innerHTML = entries
+    .map(([method, value]) => {
+      const share = totalAmount > 0 ? ((Number(value) / totalAmount) * 100).toFixed(1) : "0.0";
+      const color = MIX_COLORS[method] || "#94a3b8";
+      return `
+        <div class="mix-row">
+          <span class="mix-label">
+            <span class="mix-dot" style="background:${color}"></span>
+            ${escapeHtml(method)}
+          </span>
+          <span>${formatCurrency(value)} (${share}%)</span>
+        </div>`;
+    })
+    .join("");
+}
+
+function statusBadgeClass(status) {
+  if (status === "SUCCESS") return "badge-success";
+  if (status === "FAILED") return "badge-failed";
+  if (status === "PENDING") return "badge-pending";
+  return "badge-neutral";
+}
+
+function formatRowDetail(tx) {
+  if (tx.status === "FAILED" && tx.failureReason) {
+    return `<span class="badge badge-failed">${escapeHtml(tx.failureReason)}</span>`;
+  }
+  if (tx.settlementStatus === "DISCREPANCY" || tx.settlementStatus === "UNMATCHED") {
+    return `<span class="badge badge-pending">${escapeHtml(tx.settlementStatus)}</span>`;
+  }
+  if (tx.settlementStatus && tx.settlementStatus !== "NOT_APPLICABLE") {
+    return `<span class="badge badge-neutral">${escapeHtml(tx.settlementStatus)}</span>`;
+  }
+  return '<span class="muted">&mdash;</span>';
+}
+
+function buildTransactionParams() {
+  const params = new URLSearchParams();
+  params.set("page", String(state.page));
+  params.set("size", String(state.size));
+
+  const search = document.getElementById("searchInput").value.trim();
+  const status = document.getElementById("statusFilter").value;
+  const method = document.getElementById("methodFilter").value;
+  const from = document.getElementById("fromDate").value;
+  const to = document.getElementById("toDate").value;
+
+  if (search) params.set("search", search);
+  if (status) params.set("status", status);
+  if (method) params.set("paymentMethod", method);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+
+  return params.toString();
+}
+
+async function loadTransactions() {
+  try {
+    const query = buildTransactionParams();
+    const paged = await apiRequest(`/transactions/search?${query}`);
+    state.totalPages = paged.totalPages;
+
+    const rowsHtml = paged.items
+      .map((tx) => {
+        const channelText = tx.paymentChannel && tx.paymentChannel !== tx.paymentMethod
+          ? `<span class="channel-sub">${escapeHtml(tx.paymentChannel)}</span>`
+          : "";
+        return `
+          <tr>
+            <td><strong>${escapeHtml(tx.referenceId)}</strong></td>
+            <td>${escapeHtml(tx.customerLabel)}</td>
+            <td>${escapeHtml(tx.paymentMethod)}${channelText}</td>
+            <td>${new Date(tx.transactionTime).toLocaleString("en-IN")}</td>
+            <td>${formatCurrency(tx.amount)}</td>
+            <td><span class="badge ${statusBadgeClass(tx.status)}">${escapeHtml(tx.status)}</span></td>
+            <td>${formatRowDetail(tx)}</td>
+          </tr>`;
+      })
+      .join("");
+
+    document.getElementById("rows").innerHTML =
+      rowsHtml || '<tr><td colspan="7">No transactions match the selected filters.</td></tr>';
+
+    document.getElementById("filteredSummary").textContent =
+      `${paged.totalElements} matching · Successful total: ${formatCurrency(paged.filteredSuccessAmount)}`;
+
+    const displayPage = paged.totalPages === 0 ? 0 : paged.page + 1;
+    document.getElementById("pageInfo").textContent =
+      `Page ${displayPage} of ${paged.totalPages} (${paged.totalElements} records)`;
+
+    document.getElementById("prevPage").disabled = paged.page <= 0;
+    document.getElementById("nextPage").disabled = paged.page + 1 >= paged.totalPages;
+  } catch (err) {
+    document.getElementById("rows").innerHTML =
+      `<tr><td colspan="7">Could not load transactions: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function loadPeriodChart() {
+  const periodMetrics = await apiRequest(
+    `/analytics/period?granularity=${encodeURIComponent(state.granularity)}`
+  );
+  renderSalesChart(periodMetrics);
+}
+
+function renderSmartAnalytics(smart) {
+  document.getElementById("businessSummary").textContent = smart.businessSummary;
+
+  const comparisons = [smart.weeklyComparison, smart.monthlyComparison];
+  document.getElementById("periodComparisons").innerHTML = comparisons
+    .map((item) => {
+      const up = item.volumeChangePct >= 0;
+      const badgeClass = up ? "badge-success" : "badge-failed";
+      const sign = up ? "+" : "";
+      const rateSign = item.successRateDelta >= 0 ? "+" : "";
+      return `
+        <div class="compare-card">
+          <div class="compare-head">
+            <strong>${escapeHtml(item.label)}</strong>
+            <span class="badge ${badgeClass}">${sign}${item.volumeChangePct}% vol</span>
+          </div>
+          <div class="compare-values">
+            <span class="compare-main">${formatCurrency(item.currentVolume)}</span>
+            <span class="compare-sub">Prev: ${formatCurrency(item.previousVolume)}</span>
+          </div>
+          <div class="compare-sub" style="margin-top:6px;">
+            Success rate: ${item.currentSuccessRate}% (${rateSign}${item.successRateDelta} pts vs ${item.previousSuccessRate}%)
+          </div>
+        </div>`;
+    })
+    .join("");
+
+  document.getElementById("channelReliabilityRows").innerHTML = (smart.channelReliability || [])
+    .map((ch) => {
+      const rateClass = ch.failureRatePct >= 15 ? "badge-failed" : "badge-neutral";
+      return `
+        <tr>
+          <td><strong>${escapeHtml(ch.paymentChannel)}</strong></td>
+          <td>${ch.totalCount}</td>
+          <td><span class="badge ${rateClass}">${ch.failureRatePct}%</span></td>
+          <td>${formatCurrency(ch.feePaid, 2)}</td>
+          <td>${escapeHtml(ch.topFailureReason)}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const reasonsHtml = (smart.topFailureReasons || [])
+    .map(
+      (r) => `
+      <div class="reason-row">
+        <span><strong>${escapeHtml(r.reason)}</strong> &middot; ${r.count} failed</span>
+        <span>${formatCurrency(r.lostVolume)} at risk</span>
+      </div>`
+    )
+    .join("");
+  document.getElementById("failureReasonsList").innerHTML =
+    reasonsHtml || '<p class="muted">No failed transactions recorded.</p>';
+
+  const anomaliesHtml = (smart.anomalies || [])
+    .map((a) => {
+      const sevClass = a.severity === "WARN" ? "badge-pending" : "badge-neutral";
+      return `
+        <div class="anomaly-item">
+          <div class="compare-head" style="margin-bottom:4px;">
+            <strong>${escapeHtml(a.title)}</strong>
+            <span class="badge ${sevClass}">${escapeHtml(a.severity)}</span>
+          </div>
+          <p>${escapeHtml(a.description)}</p>
+        </div>`;
+    })
+    .join("");
+  document.getElementById("anomalyList").innerHTML =
+    anomaliesHtml || '<p class="muted">No unusual anomalies detected.</p>';
+
+  const peak = smart.peakActivity;
+  const econ = smart.paymentMixEconomics;
+  document.getElementById("growthKpis").innerHTML = `
+    <article>
+      <small>Peak activity window</small>
+      <strong>${escapeHtml(peak.peakHourWindow)}</strong>
+      <small>${peak.peakHourTransactions} txns · Peak day: ${escapeHtml(peak.peakDayOfWeek)}</small>
+    </article>
+    <article>
+      <small>Highest revenue day</small>
+      <strong>${formatCurrency(peak.highestDayVolume)}</strong>
+      <small>Recorded on ${escapeHtml(peak.highestDayDate)}</small>
+    </article>
+    <article>
+      <small>Paytm channel share</small>
+      <strong>${econ.paytmChannelSharePct}%</strong>
+      <small>Overall UPI share: ${econ.upiVolumeSharePct}%</small>
+    </article>
+    <article>
+      <small>Est. monthly MDR savings</small>
+      <strong>${formatCurrency(econ.estimatedMonthlyFeeSavingsIfShift)}</strong>
+      <small>90-day fees paid: ${formatCurrency(econ.totalFeesPaid)}</small>
+    </article>
+  `;
+
+  document.getElementById("recommendationsGrid").innerHTML = (smart.recommendations || [])
+    .map((rec) => {
+      const pClass = rec.priority === "HIGH" ? "badge-failed" : "badge-pending";
+      return `
+        <div class="rec-card">
+          <div class="rec-top">
+            <span class="badge ${pClass}">${escapeHtml(rec.priority)} PRIORITY</span>
+          </div>
+          <h4>${escapeHtml(rec.title)}</h4>
+          <div class="rec-impact">${escapeHtml(rec.impact)}</div>
+          <p>${escapeHtml(rec.rationale)}</p>
+        </div>`;
+    })
+    .join("");
+}
+
+function renderReconciliationExceptions() {
+  if (!latestReconciliation) {
+    return;
+  }
+
+  const filter = document.getElementById("reconFilter").value;
+  const items = (latestReconciliation.exceptions || []).filter(
+    (ex) => !filter || ex.settlementStatus === filter
+  );
+
+  const html = items
+    .map((ex) => {
+      const badgeClass =
+        ex.settlementStatus === "DISCREPANCY" || ex.settlementStatus === "UNMATCHED"
+          ? "badge-failed"
+          : "badge-pending";
+      return `
+        <tr>
+          <td><strong>${escapeHtml(ex.referenceId)}</strong><span class="channel-sub">${escapeHtml(ex.customerLabel)}</span></td>
+          <td>${escapeHtml(ex.paymentChannel)}</td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(ex.settlementStatus)}</span></td>
+          <td>${formatCurrency(ex.expectedNetAmount, 2)}</td>
+          <td>${formatCurrency(ex.actualSettledAmount, 2)}</td>
+          <td><strong>${formatCurrency(ex.varianceAmount, 2)}</strong></td>
+        </tr>`;
+    })
+    .join("");
+
+  document.getElementById("reconExceptionRows").innerHTML =
+    html || '<tr><td colspan="6">No reconciliation exceptions match this filter.</td></tr>';
+}
+
+function renderReconciliation(recon) {
+  latestReconciliation = recon;
+  const s = recon.summary;
+
+  document.getElementById("reconKpis").innerHTML = `
+    <article>
+      <small>Expected net settlement</small>
+      <strong>${formatCurrency(s.expectedNetAmount, 2)}</strong>
+      <small>Gross ${formatCurrency(s.grossSuccessfulAmount)} &minus; fees ${formatCurrency(s.totalFeesDeducted, 2)}</small>
+    </article>
+    <article>
+      <small>Actual settled</small>
+      <strong>${formatCurrency(s.actualSettledAmount, 2)}</strong>
+      <small>${s.settledCount} of ${s.totalSuccessfulCount} settled (${s.reconciledRatePct}%)</small>
+    </article>
+    <article>
+      <small>Pending &amp; unmatched</small>
+      <strong>${formatCurrency(Number(s.pendingSettlementAmount) + Number(s.unmatchedAmount), 2)}</strong>
+      <small>${s.pendingSettlementCount} pending · ${s.unmatchedCount} unmatched</small>
+    </article>
+    <article>
+      <small>Discrepancy shortfall</small>
+      <strong>${formatCurrency(s.totalDiscrepancyGap, 2)}</strong>
+      <small>${s.discrepancyCount} records need review</small>
+    </article>
+  `;
+
+  renderReconciliationExceptions();
+
+  document.getElementById("reconBatchRows").innerHTML = (recon.batches || [])
+    .map((b) => {
+      const flagBadge =
+        b.discrepancyCount > 0
+          ? `<span class="badge badge-failed">${b.discrepancyCount} issue</span>`
+          : '<span class="badge badge-success">Clean</span>';
+      return `
+        <tr>
+          <td><strong>${escapeHtml(b.batchId)}</strong></td>
+          <td>${b.transactionCount}</td>
+          <td>${formatCurrency(b.grossAmount)}</td>
+          <td>${formatCurrency(b.settledAmount, 2)}</td>
+          <td>${flagBadge}</td>
+        </tr>`;
+    })
+    .join("") || '<tr><td colspan="5">No settlement batches available.</td></tr>';
+}
+
+async function loadDashboard() {
+  try {
+    const [dashboard, insights, periodMetrics, smartAnalytics, reconciliation] = await Promise.all([
+      apiRequest("/dashboard"),
+      apiRequest("/insights"),
+      apiRequest(`/analytics/period?granularity=${encodeURIComponent(state.granularity)}`),
+      apiRequest("/analytics/smart"),
+      apiRequest("/reconciliation"),
+    ]);
+
+    document.getElementById("totalValue").textContent = formatCurrency(dashboard.totalTransactionValue);
+    document.getElementById("totalCount").textContent = dashboard.totalTransactions;
+    document.getElementById("successRate").textContent = `${dashboard.successRate}%`;
+    document.getElementById("failedCount").textContent = dashboard.failedTransactions;
+
+    document.getElementById("topMethod").textContent = `Leading method: ${insights.topPaymentMethod}`;
+    document.getElementById("insightText").textContent = insights.message;
+
+    renderSalesChart(periodMetrics);
+    renderPaymentMixChart(insights.paymentMethodTotals);
+    renderSmartAnalytics(smartAnalytics);
+    renderReconciliation(reconciliation);
+    await loadTransactions();
+  } catch (err) {
+    document.getElementById("answer").textContent =
+      `Could not load backend. Start Spring Boot and MySQL. ${err.message}`;
+  }
+}
+
+async function handleAssistantSubmit(event) {
+  event.preventDefault();
+  const answerEl = document.getElementById("answer");
+  const modeEl = document.getElementById("assistantMode");
+  const factsEl = document.getElementById("verifiedFacts");
+  const disclaimerEl = document.getElementById("assistantDisclaimer");
+
+  const question = document.getElementById("question").value;
+  answerEl.textContent = "Querying verified merchant data...";
+  factsEl.innerHTML = "";
+
+  try {
+    const result = await apiRequest("/assistant", {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    });
+    answerEl.textContent = result.answer;
+    modeEl.textContent = result.mode;
+    modeEl.className =
+      result.mode === "LLM_GROUNDED" ? "badge badge-success" : "badge badge-neutral";
+
+    factsEl.innerHTML = (result.verifiedFacts || [])
+      .map((fact) => `<span class="fact-pill">${escapeHtml(fact)}</span>`)
+      .join("");
+
+    if (result.disclaimer) {
+      disclaimerEl.textContent = result.disclaimer;
+    }
+  } catch (err) {
+    modeEl.textContent = "ERROR";
+    modeEl.className = "badge badge-failed";
+    answerEl.textContent = `Assistant error: ${err.message}`;
+  }
+}
+
+function resetAllFilters() {
+  document.getElementById("searchInput").value = "";
+  document.getElementById("statusFilter").value = "";
+  document.getElementById("methodFilter").value = "";
+  document.getElementById("fromDate").value = "";
+  document.getElementById("toDate").value = "";
+  state.page = 0;
+  loadTransactions();
+}
+
+document.getElementById("demoLoginBtn").addEventListener("click", handleDemoLogin);
+document.getElementById("logoutBtn").addEventListener("click", handleLogout);
+
+document.getElementById("refresh").addEventListener("click", loadDashboard);
+document.getElementById("reconFilter").addEventListener("change", renderReconciliationExceptions);
+
+document.querySelectorAll(".seg-btn").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    document.querySelectorAll(".seg-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.granularity = btn.dataset.granularity;
+    await loadPeriodChart();
+  });
+});
+
+document.getElementById("searchInput").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.page = 0;
+    loadTransactions();
+  }, 250);
+});
+
+["statusFilter", "methodFilter", "fromDate", "toDate"].forEach((id) => {
+  document.getElementById(id).addEventListener("change", () => {
+    state.page = 0;
+    loadTransactions();
+  });
+});
+
+document.getElementById("resetFilters").addEventListener("click", resetAllFilters);
+
+document.getElementById("prevPage").addEventListener("click", () => {
+  if (state.page > 0) {
+    state.page -= 1;
+    loadTransactions();
+  }
+});
+
+document.getElementById("nextPage").addEventListener("click", () => {
+  if (state.page + 1 < state.totalPages) {
+    state.page += 1;
+    loadTransactions();
+  }
+});
+
+document.getElementById("askForm").addEventListener("submit", handleAssistantSubmit);
+
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    document.getElementById("question").value = chip.textContent;
+    document.getElementById("askForm").requestSubmit();
+  });
+});
+
+async function initializeApp() {
+  clearAuthError();
+  try {
+    const config = await apiRequest("/auth/config", { skipAuthHeader: true });
+    state.authConfig = config;
+
+    const clientId = config.googleClientId || window.APP_CONFIG?.GOOGLE_CLIENT_ID || "";
+    const setupHint = document.getElementById("googleSetupHint");
+
+    if (config.googleEnabled && clientId) {
+      setupHint.classList.add("hidden");
+      renderGoogleSignInButton(clientId);
+    } else {
+      setupHint.classList.remove("hidden");
+    }
+
+    const demoBtn = document.getElementById("demoLoginBtn");
+    const demoDivider = document.getElementById("demoDivider");
+    if (config.demoLoginEnabled) {
+      demoBtn.classList.remove("hidden");
+      demoDivider.classList.remove("hidden");
+    } else {
+      demoBtn.classList.add("hidden");
+      demoDivider.classList.add("hidden");
+    }
+
+    const stored = loadStoredSession();
+    if (stored?.token) {
+      state.session = stored;
+      try {
+        const profile = await apiRequest("/auth/me");
+        saveSession({ token: stored.token, user: profile });
+        showWorkspace(profile);
+        await loadDashboard();
+        return;
+      } catch {
+        clearSession();
+      }
+    }
+
+    showLoginGate();
+  } catch (err) {
+    showLoginGate();
+    showAuthError(`Could not reach backend auth service. Start Spring Boot and MySQL. (${err.message})`);
+  }
+}
+
+initializeApp();

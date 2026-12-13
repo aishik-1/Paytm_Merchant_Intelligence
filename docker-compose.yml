@@ -1,0 +1,16 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: merchant-intelligence-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: merchant_intelligence
+      MYSQL_USER: merchant_app
+      MYSQL_PASSWORD: local_demo_password
+      MYSQL_ROOT_PASSWORD: local_root_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - merchant_mysql_data:/var/lib/mysql
+volumes:
+  merchant_mysql_data:

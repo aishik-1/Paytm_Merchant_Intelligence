@@ -187,5 +187,10 @@ class GatewayAndCsvTest {
     mockMvc.perform(get("/api/gateways").header("Authorization", authHeader))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.length()").value(greaterThan(0)));
+
+    mockMvc.perform(get("/api/gateways/env-status").header("Authorization", authHeader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.configured").value(true))
+        .andExpect(jsonPath("$.keyId").value("rzp_test_unit_demo"));
   }
 }

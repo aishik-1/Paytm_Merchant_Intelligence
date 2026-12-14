@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
   <div id="loginGate" class="login-gate">
@@ -173,14 +172,21 @@
 
       <div class="grid">
         <div class="subpanel">
-          <h4>Connect Merchant Payment Gateway</h4>
+          <h4>Fetch Merchant Transaction History</h4>
           <p class="muted" style="margin-bottom:10px;">
-            Enter your Razorpay Test/Live keys (pulls real <code>pay_...</code> IDs) or connect a safe Paytm Business Sandbox MID.
+            Fetch your Razorpay transaction history (read-only API pull) or connect a Paytm Business Sandbox MID for analytics.
           </p>
+          <div id="envRazorpayBox" class="env-sync-box hidden">
+            <div>
+              <strong>Configured Razorpay Account Ready</strong>
+              <span id="envRazorpayKeyLabel" class="muted"></span>
+            </div>
+            <button id="syncEnvRazorpayBtn" class="btn-primary-sm" type="button">Fetch My Razorpay History</button>
+          </div>
           <form id="connectGatewayForm" class="stacked-form">
             <div class="form-row-2">
               <select id="gatewayProvider" aria-label="Gateway provider">
-                <option value="RAZORPAY">Razorpay (Test / Live API)</option>
+                <option value="RAZORPAY">Razorpay (Fetch Payment History)</option>
                 <option value="PAYTM_SANDBOX">Paytm Business Sandbox (Demo MID)</option>
               </select>
               <input id="gatewayMerchantId" maxlength="64" placeholder="Merchant ID / Razorpay Key ID (rzp_test_...)" required>
@@ -190,24 +196,12 @@
               <input id="gatewaySecret" type="password" maxlength="200" placeholder="Razorpay Key Secret (encrypted server-side)">
             </div>
             <div class="form-actions">
-              <button type="submit">Connect &amp; Fetch Transactions</button>
+              <button type="submit">Connect &amp; Fetch History</button>
               <span id="gatewayStatusMsg" class="muted"></span>
             </div>
           </form>
 
           <div id="connectedGatewaysList" class="gateway-list"></div>
-
-          <div class="checkout-box">
-            <strong>Accept Live Payment (Razorpay Standard Checkout)</strong>
-            <p class="muted" style="margin: 3px 0 8px;">
-              Creates a live Razorpay order (<code>POST /api/create-order</code>), opens the Checkout modal, and verifies HMAC-SHA256 signatures server-side.
-            </p>
-            <div class="checkout-controls">
-              <input id="checkoutAmountInr" type="number" min="1" step="0.01" value="499" aria-label="Checkout amount in INR">
-              <button id="razorpayPayBtn" class="btn-primary-sm" type="button">Pay with Razorpay</button>
-            </div>
-            <div id="checkoutStatusMsg" class="checkout-status hidden"></div>
-          </div>
         </div>
 
         <div class="subpanel">

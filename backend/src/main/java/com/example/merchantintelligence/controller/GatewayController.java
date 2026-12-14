@@ -63,6 +63,17 @@ public class GatewayController {
     return gatewayService.listConnections(principal.subject());
   }
 
+  @GetMapping("/gateways/env-status")
+  public Map<String, Object> envGatewayStatus() {
+    return gatewayService.getEnvRazorpayStatus();
+  }
+
+  @PostMapping("/gateways/connect-env")
+  public SyncResultResponse connectEnvRazorpay(
+      @AuthenticationPrincipal AuthenticatedMerchant principal) {
+    return gatewayService.connectEnvRazorpay(principal.subject());
+  }
+
   @PostMapping("/gateways/connect")
   public SyncResultResponse connectGateway(
       @AuthenticationPrincipal AuthenticatedMerchant principal,

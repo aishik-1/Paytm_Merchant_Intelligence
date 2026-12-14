@@ -1,7 +1,6 @@
 package com.example.merchantintelligence.exception;
 
 import com.example.merchantintelligence.dto.ApiErrorResponse;
-import com.example.merchantintelligence.exception.RazorpayApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.stream.Collectors;
@@ -59,13 +58,6 @@ public class GlobalExceptionHandler {
       AccessDeniedException ex,
       HttpServletRequest request) {
     return buildError(HttpStatus.FORBIDDEN, ex.getMessage(), request);
-  }
-
-  @ExceptionHandler(RazorpayApiException.class)
-  public ResponseEntity<ApiErrorResponse> handleRazorpayApi(
-      RazorpayApiException ex,
-      HttpServletRequest request) {
-    return buildError(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

@@ -156,15 +156,15 @@ Base URL (local): `http://localhost:8080/api`
 | `GET` | `/transactions/search` | Paginated search (`page`, `size`) with filtered success total |
 | `POST` | `/transactions/import` | Upload CSV statement to import & deduplicate transactions |
 | `GET` | `/gateways` | List connected payment gateways for the signed-in merchant |
-| `POST` | `/gateways/connect` | Connect Razorpay (Test/Live) or Paytm Sandbox MID & sync transactions |
+| `GET` | `/gateways/env-status` | Check if server-side Razorpay credentials are configured |
+| `POST` | `/gateways/connect` | Connect Razorpay (read-only history pull) or Paytm Sandbox MID |
+| `POST` | `/gateways/connect-env` | Fetch Razorpay payment history using server-configured keys |
 | `POST` | `/gateways/sync` | Re-sync transactions from the active gateway |
 | `POST` | `/gateways/switch` | Switch active workspace (`DEMO_STORE` or connected Merchant ID) |
 | `POST` | `/payments/ingest` | Record a live payment event for the active merchant |
 | `POST` | `/payments/simulate` | Simulate a multi-app live payment (Paytm QR, Soundbox, GPay, PhonePe, Card) |
 | `GET` | `/payments/stream` | Server-Sent Events (SSE) stream of live payment events |
 | `POST` | `/webhooks/payments` | External webhook receiver (requires `X-Webhook-Secret`) |
-| `POST` | `/create-order` | Create a Razorpay Standard Checkout order (`amount` in paise &ge; 100) |
-| `POST` | `/verify-payment` | Verify Razorpay HMAC-SHA256 signature and record verified receipt |
 | `POST` | `/assistant` | Grounded AI assistant (`{"question": "..."}`) |
 
 ---

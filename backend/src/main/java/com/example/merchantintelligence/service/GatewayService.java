@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -58,6 +59,8 @@ public class GatewayService {
   private final LivePaymentStreamService streamService;
   private final Map<String, PaymentGatewayClient> clientsByProvider;
   private final SecureRandom random = new SecureRandom();
+  private final String envRazorpayKeyId;
+  private final String envRazorpayKeySecret;
 
   public GatewayService(
       GatewayConnectionRepository connectionRepo,
@@ -65,17 +68,42 @@ public class GatewayService {
       TransactionRepository txRepo,
       SecretCryptoService cryptoService,
       LivePaymentStreamService streamService,
-      List<PaymentGatewayClient> clients) {
+      List<PaymentGatewayClient> clients,
+      @Value("${app.razorpay.key-id:}") String envRazorpayKeyId,
+      @Value("${app.razorpay.key-secret:}") String envRazorpayKeySecret) {
     this.connectionRepo = connectionRepo;
     this.userRepo = userRepo;
     this.txRepo = txRepo;
     this.cryptoService = cryptoService;
     this.streamService = streamService;
+    this.envRazorpayKeyId = envRazorpayKeyId == null ? "" : envRazorpayKeyId.trim();
+    this.envRazorpayKeySecret = envRazorpayKeySecret == null ? "" : envRazorpayKeySecret.trim();
     this.clientsByProvider = clients.stream()
         .collect(Collectors.toMap(
             c -> c.providerCode().toUpperCase(Locale.ROOT),
             Function.identity()
         ));
+  }
+
+  public Map<String, Object> getEnvRazorpayStatus() {
+    boolean configured = !envRazorpayKeyId.isBlank() && !envRazorpayKeySecret.isBlank();
+    return Map.of(
+        "configured", configured,
+        "keyId", configured ? envRazorpayKeyId : ""
+    );
+  }
+
+  public SyncResultResponse connectEnvRazorpay(String ownerSub) {
+    if (envRazorpayKeyId.isBlank() || envRazorpayKeySecret.isBlank()) {
+      throw new IllegalStateException(
+          "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured on the backend server.");
+    }
+    return connectAndSync(ownerSub, new ConnectGatewayRequest(
+        "RAZORPAY",
+        envRazorpayKeyId,
+        "Razorpay (" + envRazorpayKeyId + ")",
+        envRazorpayKeySecret
+    ));
   }
 
   public List<GatewayConnectionResponse> listConnections(String ownerSub) {
@@ -138,13 +166,20 @@ public class GatewayService {
     connection.markSynced(syncTime);
     connectionRepo.save(connection);
 
-    MerchantUser user = loadUser(ownerSub);
-    user.switchActiveMerchant(merchantId, displayName);
-    userRepo.save(user);
+    long totalForMerchant = txRepo.countByMerchantId(merchantId);
+    if (totalForMerchant > 0) {
+      MerchantUser user = loadUser(ownerSub);
+      user.switchActiveMerchant(merchantId, displayName);
+      userRepo.save(user);
+    }
 
-    String msg = String.format(
-        "Connected %s (%s). Fetched %d transactions (%d new, %d already synced).",
-        displayName, provider, fetched.size(), inserted, fetched.size() - inserted);
+    String msg = totalForMerchant == 0
+        ? String.format(
+            "Connected %s (%s), but 0 transactions exist in this Razorpay account yet. Keeping your current workspace active until payments arrive.",
+            displayName, provider)
+        : String.format(
+            "Connected %s (%s). Fetched %d transactions (%d new, %d already synced).",
+            displayName, provider, fetched.size(), inserted, fetched.size() - inserted);
 
     return new SyncResultResponse(
         merchantId, provider, fetched.size(), inserted, fetched.size() - inserted, syncTime, msg);

@@ -1001,54 +1001,23 @@ footer {
   font-size: 12px;
 }
 
-.checkout-box {
-  margin-top: 14px;
-  padding: 12px;
-  background: #ffffff;
-  border: 1px solid #d9e6f2;
+.env-sync-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #eef6fc;
+  border: 1px solid #c5dff4;
   border-radius: 8px;
   font-size: 12px;
 }
 
-.checkout-box strong {
+.env-sync-box strong {
   display: block;
   color: var(--text-heading);
-}
-
-.checkout-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.checkout-controls input {
-  width: 130px;
-  padding: 8px 10px;
-  border: 1px solid #d9e2ec;
-  border-radius: 7px;
-  font-size: 12px;
-}
-
-.checkout-status {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  background: #edf6fc;
-  color: #17548a;
-  border: 1px solid #c5dff4;
-}
-
-.checkout-status.success {
-  background: #e7f6ef;
-  color: var(--status-success);
-  border-color: #b7e4ce;
-}
-
-.checkout-status.error {
-  background: #fdecec;
-  color: var(--status-failed);
-  border-color: #f7c5c5;
 }
 
 .csv-box strong {

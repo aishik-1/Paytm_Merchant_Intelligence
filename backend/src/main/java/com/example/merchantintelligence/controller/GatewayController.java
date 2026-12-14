@@ -64,8 +64,9 @@ public class GatewayController {
   }
 
   @GetMapping("/gateways/env-status")
-  public Map<String, Object> envGatewayStatus() {
-    return gatewayService.getEnvRazorpayStatus();
+  public Map<String, Object> envGatewayStatus(
+      @AuthenticationPrincipal AuthenticatedMerchant principal) {
+    return gatewayService.getEnvRazorpayStatus(principal.subject());
   }
 
   @PostMapping("/gateways/connect-env")

@@ -739,8 +739,8 @@ async function loadGateways() {
     envBox.classList.add("hidden");
   }
 
-  // Automatically leave the fallback demo dataset when a real Razorpay gateway is connected or configured.
-  if (activeMerchant === "DEMO_STORE" && !autoSwitchedFromDemo) {
+  // Automatically leave the empty fallback workspace when this user owns a Razorpay connection (or is the configured admin).
+  if ((activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) && !autoSwitchedFromDemo) {
     const preferredConn = connections.find((c) => c.provider === "RAZORPAY") || connections[0];
     if (preferredConn) {
       autoSwitchedFromDemo = true;
@@ -756,8 +756,9 @@ async function loadGateways() {
 
   const switcher = document.getElementById("merchantSwitcher");
   const options = [];
-  if (connections.length === 0 || activeMerchant === "DEMO_STORE") {
-    options.push('<option value="DEMO_STORE">No gateway connected yet</option>');
+  if (connections.length === 0 || activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) {
+    const fallbackVal = activeMerchant.startsWith("USER_") ? activeMerchant : "DEMO_STORE";
+    options.push(`<option value="${escapeHtml(fallbackVal)}">Personal Workspace (Connect Razorpay or CSV)</option>`);
   }
   connections.forEach((conn) => {
     options.push(

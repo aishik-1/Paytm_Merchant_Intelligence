@@ -4,10 +4,13 @@ import com.example.merchantintelligence.dto.AuthConfigResponse;
 import com.example.merchantintelligence.dto.AuthResponse;
 import com.example.merchantintelligence.dto.UserProfileResponse;
 import com.example.merchantintelligence.model.MerchantUser;
+import com.example.merchantintelligence.model.Transaction;
 import com.example.merchantintelligence.repository.MerchantUserRepository;
 import com.example.merchantintelligence.security.GoogleTokenVerifier;
 import com.example.merchantintelligence.security.GoogleTokenVerifier.GoogleUserClaims;
 import com.example.merchantintelligence.security.JwtSessionService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -66,13 +69,17 @@ public class AuthService {
           claims.email(),
           claims.fullName(),
           claims.pictureUrl(),
-          "Metro Stores",
+          claims.fullName(),
           "GOOGLE",
           now,
           now
       );
+      user.switchActiveMerchant(privateWorkspaceId(claims.subject()), claims.fullName());
     } else {
       user.recordLogin(claims.fullName(), claims.pictureUrl(), now);
+      if (Transaction.DEFAULT_DEMO_MERCHANT_ID.equalsIgnoreCase(user.getActiveMerchantId())) {
+        user.switchActiveMerchant(privateWorkspaceId(claims.subject()), claims.fullName());
+      }
     }
 
     MerchantUser saved = userRepository.save(user);
@@ -120,6 +127,20 @@ public class AuthService {
     }
     // Allow local demo preview automatically only until a real Google Client ID is configured.
     return !isGoogleEnabled();
+  }
+
+  private String privateWorkspaceId(String subject) {
+    try {
+      byte[] hash = MessageDigest.getInstance("SHA-256")
+          .digest(subject.getBytes(StandardCharsets.UTF_8));
+      StringBuilder hex = new StringBuilder("USER_");
+      for (int i = 0; i < 6; i++) {
+        hex.append(String.format("%02x", hash[i]));
+      }
+      return hex.toString();
+    } catch (Exception ex) {
+      return "USER_" + Integer.toHexString(subject.hashCode());
+    }
   }
 
   private Boolean parseOptionalBoolean(String raw) {

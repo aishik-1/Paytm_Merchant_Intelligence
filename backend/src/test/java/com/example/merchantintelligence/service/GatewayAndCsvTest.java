@@ -192,5 +192,36 @@ class GatewayAndCsvTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.configured").value(true))
         .andExpect(jsonPath("$.keyId").value("rzp_test_unit_demo"));
+
+    // 7. A second Google user cannot view/connect server env keys or hijack another user's merchantId
+    LocalDateTime now = LocalDateTime.now();
+    MerchantUser otherUser = userRepository.findByGoogleSub("OTHER-USER-SUB")
+        .orElseGet(() -> userRepository.save(new MerchantUser(
+            "OTHER-USER-SUB",
+            "other@test.local",
+            "Other Merchant",
+            null,
+            "Other Store",
+            "GOOGLE",
+            now,
+            now
+        )));
+    String otherAuthHeader = "Bearer " + jwtSessionService.issueToken(otherUser);
+
+    mockMvc.perform(get("/api/gateways/env-status").header("Authorization", otherAuthHeader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.configured").value(false))
+        .andExpect(jsonPath("$.keyId").value(""));
+
+    mockMvc.perform(post("/api/gateways/connect-env").header("Authorization", otherAuthHeader))
+        .andExpect(status().isForbidden());
+
+    mockMvc.perform(post("/api/gateways/connect")
+            .header("Authorization", otherAuthHeader)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"provider":"PAYTM_SANDBOX","merchantId":"PAYTM_PITCH_01","displayName":"Hijack Attempt"}
+                """))
+        .andExpect(status().isForbidden());
   }
 }

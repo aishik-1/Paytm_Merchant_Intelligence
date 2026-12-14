@@ -62,6 +62,7 @@ class AuthServiceTest {
 
     assertThat(response.user().email()).isEqualTo("merchant@example.com");
     assertThat(response.user().authProvider()).isEqualTo("GOOGLE");
+    assertThat(response.user().activeMerchantId()).startsWith("USER_");
     assertThat(jwtSessionService.verifyToken(response.token())).isPresent();
 
     AuthConfigResponse config = authService.getConfig();

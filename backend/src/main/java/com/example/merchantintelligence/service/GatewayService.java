@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -61,6 +62,7 @@ public class GatewayService {
   private final SecureRandom random = new SecureRandom();
   private final String envRazorpayKeyId;
   private final String envRazorpayKeySecret;
+  private final String adminEmail;
 
   public GatewayService(
       GatewayConnectionRepository connectionRepo,
@@ -70,7 +72,8 @@ public class GatewayService {
       LivePaymentStreamService streamService,
       List<PaymentGatewayClient> clients,
       @Value("${app.razorpay.key-id:}") String envRazorpayKeyId,
-      @Value("${app.razorpay.key-secret:}") String envRazorpayKeySecret) {
+      @Value("${app.razorpay.key-secret:}") String envRazorpayKeySecret,
+      @Value("${app.admin.email:}") String adminEmail) {
     this.connectionRepo = connectionRepo;
     this.userRepo = userRepo;
     this.txRepo = txRepo;
@@ -78,6 +81,7 @@ public class GatewayService {
     this.streamService = streamService;
     this.envRazorpayKeyId = envRazorpayKeyId == null ? "" : envRazorpayKeyId.trim();
     this.envRazorpayKeySecret = envRazorpayKeySecret == null ? "" : envRazorpayKeySecret.trim();
+    this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
     this.clientsByProvider = clients.stream()
         .collect(Collectors.toMap(
             c -> c.providerCode().toUpperCase(Locale.ROOT),
@@ -85,8 +89,9 @@ public class GatewayService {
         ));
   }
 
-  public Map<String, Object> getEnvRazorpayStatus() {
-    boolean configured = !envRazorpayKeyId.isBlank() && !envRazorpayKeySecret.isBlank();
+  public Map<String, Object> getEnvRazorpayStatus(String ownerSub) {
+    boolean allowed = isEnvOwner(ownerSub);
+    boolean configured = allowed && !envRazorpayKeyId.isBlank() && !envRazorpayKeySecret.isBlank();
     return Map.of(
         "configured", configured,
         "keyId", configured ? envRazorpayKeyId : ""
@@ -94,6 +99,10 @@ public class GatewayService {
   }
 
   public SyncResultResponse connectEnvRazorpay(String ownerSub) {
+    if (!isEnvOwner(ownerSub)) {
+      throw new AccessDeniedException(
+          "Server-configured Razorpay credentials are restricted to the workspace owner. Enter your own Razorpay keys.");
+    }
     if (envRazorpayKeyId.isBlank() || envRazorpayKeySecret.isBlank()) {
       throw new IllegalStateException(
           "RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are not configured on the backend server.");
@@ -104,6 +113,15 @@ public class GatewayService {
         "Razorpay (" + envRazorpayKeyId + ")",
         envRazorpayKeySecret
     ));
+  }
+
+  private boolean isEnvOwner(String ownerSub) {
+    if (adminEmail.isBlank() || ownerSub == null || ownerSub.isBlank()) {
+      return false;
+    }
+    return userRepo.findByGoogleSub(ownerSub)
+        .map(u -> adminEmail.equalsIgnoreCase(u.getEmail()))
+        .orElse(false);
   }
 
   public List<GatewayConnectionResponse> listConnections(String ownerSub) {
@@ -129,6 +147,10 @@ public class GatewayService {
     String secret = request.apiSecret() == null ? "" : request.apiSecret().trim();
     if ("RAZORPAY".equals(provider) && secret.isBlank()) {
       throw new IllegalArgumentException("Razorpay Key Secret is required to fetch transactions.");
+    }
+    if (!"RAZORPAY".equals(provider)
+        && connectionRepo.existsByMerchantIdAndOwnerSubNot(merchantId, ownerSub)) {
+      throw new AccessDeniedException("This merchant ID is already linked to another user account.");
     }
 
     String displayName = (request.displayName() == null || request.displayName().isBlank())

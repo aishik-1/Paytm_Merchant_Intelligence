@@ -51,10 +51,8 @@ public class MerchantService {
     this.repo = repo;
   }
 
-  /**
-   * Returns filtered transactions ordered newest-first.
-   */
   public List<TransactionResponse> transactions(
+      String merchantId,
       String status,
       String paymentMethod,
       String paymentChannel,
@@ -64,24 +62,26 @@ public class MerchantService {
       LocalDate toDate) {
     validateDateRange(fromDate, toDate);
     Specification<Transaction> spec = TransactionSpecifications.filterBy(
-        status, paymentMethod, paymentChannel, settlementStatus, search, fromDate, toDate);
+        normalizeMerchant(merchantId),
+        status,
+        paymentMethod,
+        paymentChannel,
+        settlementStatus,
+        search,
+        fromDate,
+        toDate);
 
     return repo.findAll(spec, Sort.by(Sort.Direction.DESC, "transactionTime")).stream()
         .map(TransactionResponse::from)
         .toList();
   }
 
-  /**
-   * Backward-compatible single-filter transaction helper.
-   */
   public List<TransactionResponse> transactions(String status) {
-    return transactions(status, null, null, null, null, null, null);
+    return transactions(Transaction.DEFAULT_DEMO_MERCHANT_ID, status, null, null, null, null, null, null);
   }
 
-  /**
-   * Returns paginated, filtered transactions alongside the filtered successful total.
-   */
   public PagedTransactionResponse searchTransactions(
+      String merchantId,
       String status,
       String paymentMethod,
       String paymentChannel,
@@ -96,7 +96,14 @@ public class MerchantService {
     int safeSize = Math.min(Math.max(size, 1), 100);
 
     Specification<Transaction> spec = TransactionSpecifications.filterBy(
-        status, paymentMethod, paymentChannel, settlementStatus, search, fromDate, toDate);
+        normalizeMerchant(merchantId),
+        status,
+        paymentMethod,
+        paymentChannel,
+        settlementStatus,
+        search,
+        fromDate,
+        toDate);
     Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "transactionTime"));
     Page<Transaction> paged = repo.findAll(spec, pageable);
 
@@ -115,14 +122,16 @@ public class MerchantService {
     );
   }
 
-  /**
-   * Computes overview KPIs using database aggregate queries.
-   */
   public DashboardResponse dashboard() {
-    long totalTransactions = repo.count();
-    long successfulTransactions = repo.countByStatusIgnoreCase(STATUS_SUCCESS);
-    long failedTransactions = repo.countByStatusIgnoreCase(STATUS_FAILED);
-    BigDecimal totalValue = safeAmount(repo.sumAmountByStatus(STATUS_SUCCESS));
+    return dashboard(Transaction.DEFAULT_DEMO_MERCHANT_ID);
+  }
+
+  public DashboardResponse dashboard(String merchantId) {
+    String mid = normalizeMerchant(merchantId);
+    long totalTransactions = repo.countByMerchantId(mid);
+    long successfulTransactions = repo.countByMerchantIdAndStatusIgnoreCase(mid, STATUS_SUCCESS);
+    long failedTransactions = repo.countByMerchantIdAndStatusIgnoreCase(mid, STATUS_FAILED);
+    BigDecimal totalValue = safeAmount(repo.sumAmountByMerchantAndStatus(mid, STATUS_SUCCESS));
 
     double successRate = totalTransactions == 0
         ? 0.0
@@ -137,11 +146,14 @@ public class MerchantService {
     );
   }
 
-  /**
-   * Aggregates successful transaction totals by calendar date in ascending order.
-   */
   public List<DailyMetricResponse> daily() {
-    Map<LocalDate, BigDecimal> grouped = repo.findByStatusIgnoreCaseOrderByTransactionTimeAsc(STATUS_SUCCESS)
+    return daily(Transaction.DEFAULT_DEMO_MERCHANT_ID);
+  }
+
+  public List<DailyMetricResponse> daily(String merchantId) {
+    String mid = normalizeMerchant(merchantId);
+    Map<LocalDate, BigDecimal> grouped = repo
+        .findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeAsc(mid, STATUS_SUCCESS)
         .stream()
         .collect(Collectors.groupingBy(
             t -> t.getTransactionTime().toLocalDate(),
@@ -154,10 +166,12 @@ public class MerchantService {
         .toList();
   }
 
-  /**
-   * Aggregates transaction volume and success rate by daily, weekly, or monthly buckets.
-   */
   public List<PeriodMetricResponse> periodAnalytics(String granularity) {
+    return periodAnalytics(Transaction.DEFAULT_DEMO_MERCHANT_ID, granularity);
+  }
+
+  public List<PeriodMetricResponse> periodAnalytics(String merchantId, String granularity) {
+    String mid = normalizeMerchant(merchantId);
     String mode = granularity == null || granularity.isBlank()
         ? "daily"
         : granularity.trim().toLowerCase(Locale.ROOT);
@@ -174,7 +188,8 @@ public class MerchantService {
       default -> today.minusDays(29);
     };
 
-    List<Transaction> records = repo.findByTransactionTimeBetweenOrderByTransactionTimeAsc(
+    List<Transaction> records = repo.findByMerchantIdAndTransactionTimeBetweenOrderByTransactionTimeAsc(
+        mid,
         rangeStart.atStartOfDay(),
         today.plusDays(1).atStartOfDay()
     );
@@ -196,11 +211,13 @@ public class MerchantService {
         .toList();
   }
 
-  /**
-   * Calculates payment method totals using database grouping and highlights the leader.
-   */
   public InsightsResponse insights() {
-    List<Object[]> rows = repo.summarizeSuccessfulByPaymentMethod();
+    return insights(Transaction.DEFAULT_DEMO_MERCHANT_ID);
+  }
+
+  public InsightsResponse insights(String merchantId) {
+    String mid = normalizeMerchant(merchantId);
+    List<Object[]> rows = repo.summarizeSuccessfulByMerchantAndPaymentMethod(mid);
     Map<String, BigDecimal> methodTotals = new LinkedHashMap<>();
 
     for (Object[] row : rows) {
@@ -214,15 +231,12 @@ public class MerchantService {
         : methodTotals.keySet().iterator().next();
 
     String message = methodTotals.isEmpty()
-        ? "No successful transactions yet."
-        : "Highest-value payment method in this demo data: " + topMethod + ".";
+        ? "No successful transactions yet for this merchant."
+        : "Highest-value payment method for " + mid + ": " + topMethod + ".";
 
     return new InsightsResponse(topMethod, methodTotals, message);
   }
 
-  /**
-   * Answers common merchant questions using backend-computed metrics.
-   */
   public AssistantResponse answerQuestion(String question) {
     String cleanQuestion = question == null ? "" : question.trim();
     if (cleanQuestion.isBlank() || cleanQuestion.length() > 500) {
@@ -252,7 +266,9 @@ public class MerchantService {
       LocalDate today = LocalDate.now();
       LocalDateTime start = today.atStartOfDay();
       LocalDateTime end = today.plusDays(1).atStartOfDay();
-      BigDecimal total = safeAmount(repo.sumAmountByStatusAndTimeRange(STATUS_SUCCESS, start, end));
+      BigDecimal total = safeAmount(
+          repo.sumAmountByMerchantStatusAndTimeRange(
+              Transaction.DEFAULT_DEMO_MERCHANT_ID, STATUS_SUCCESS, start, end));
       return "Successful payment value recorded today is " + money(total) + ".";
     }
     if (q.contains("total") || q.contains("received") || q.contains("revenue")) {
@@ -260,6 +276,12 @@ public class MerchantService {
           + money(d.totalTransactionValue()) + ".";
     }
     return "Try asking about today's amount, total received, failed transactions, success rate or payment methods.";
+  }
+
+  private String normalizeMerchant(String merchantId) {
+    return (merchantId == null || merchantId.isBlank())
+        ? Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : merchantId.trim();
   }
 
   private PeriodMetricResponse toPeriodMetric(

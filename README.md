@@ -31,6 +31,10 @@ AI-powered merchant payment analytics, smart reconciliation, and payment-mix int
    - Clean merchant login gate using **Google Identity Services** on the frontend and cryptographic Google ID token verification (`NimbusJwtDecoder` against Google JWKS) on the Spring Boot backend.
    - Issues signed HS256 backend session JWTs and provisions merchant users in MySQL (`merchant_users` table).
    - Includes a local-only demo preview sign-in when `GOOGLE_CLIENT_ID` is not yet configured (automatically disabled once `GOOGLE_CLIENT_ID` is set).
+7. **Merchant Payment Gateway Connector, Live Feed & CSV Import**
+   - Connect a merchant gateway by **Merchant ID / Key ID**: supports **Razorpay (Test/Live REST API)** (`GET /v1/payments` with AES-256-GCM encrypted secrets) and a safe **Paytm Business Sandbox** adapter, with per-merchant data isolation (`merchant_id`).
+   - **Live Multi-App Payment Feed** (`POST /api/payments/ingest`, `POST /api/payments/simulate`, `GET /api/payments/stream` SSE, and `POST /api/webhooks/payments` with `X-Webhook-Secret`) tracking Paytm UPI QR, Paytm Soundbox, GPay UPI, PhonePe UPI, Cards, and NetBanking in real time.
+   - **CSV Statement Import** (`POST /api/transactions/import`) to upload synthetic/anonymized payment & settlement CSV files with deduplication.
 
 ---
 
@@ -150,6 +154,15 @@ Base URL (local): `http://localhost:8080/api`
 | `GET` | `/reconciliation` | Settlement summary, batches, and unmatched/discrepancy queue |
 | `GET` | `/transactions` | Filtered transaction list (`status`, `paymentMethod`, `paymentChannel`, `settlementStatus`, `search`, `from`, `to`) |
 | `GET` | `/transactions/search` | Paginated search (`page`, `size`) with filtered success total |
+| `POST` | `/transactions/import` | Upload CSV statement to import & deduplicate transactions |
+| `GET` | `/gateways` | List connected payment gateways for the signed-in merchant |
+| `POST` | `/gateways/connect` | Connect Razorpay (Test/Live) or Paytm Sandbox MID & sync transactions |
+| `POST` | `/gateways/sync` | Re-sync transactions from the active gateway |
+| `POST` | `/gateways/switch` | Switch active workspace (`DEMO_STORE` or connected Merchant ID) |
+| `POST` | `/payments/ingest` | Record a live payment event for the active merchant |
+| `POST` | `/payments/simulate` | Simulate a multi-app live payment (Paytm QR, Soundbox, GPay, PhonePe, Card) |
+| `GET` | `/payments/stream` | Server-Sent Events (SSE) stream of live payment events |
+| `POST` | `/webhooks/payments` | External webhook receiver (requires `X-Webhook-Secret`) |
 | `POST` | `/assistant` | Grounded AI assistant (`{"question": "..."}`) |
 
 ---

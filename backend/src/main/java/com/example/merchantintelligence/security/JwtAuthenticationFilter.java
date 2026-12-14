@@ -34,8 +34,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       FilterChain filterChain) throws ServletException, IOException {
 
     String header = request.getHeader("Authorization");
+    String token = null;
     if (header != null && header.startsWith(BEARER_PREFIX)) {
-      String token = header.substring(BEARER_PREFIX.length());
+      token = header.substring(BEARER_PREFIX.length());
+    } else if ("/api/payments/stream".equals(request.getRequestURI())) {
+      // Browser EventSource cannot send custom Authorization headers, so SSE uses ?token=
+      token = request.getParameter("token");
+    }
+
+    if (token != null && !token.isBlank()) {
       jwtSessionService.verifyToken(token).ifPresent(principal -> {
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
             principal,

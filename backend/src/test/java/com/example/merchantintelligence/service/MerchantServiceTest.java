@@ -27,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class MerchantServiceTest {
 
+  private static final String MID = Transaction.DEFAULT_DEMO_MERCHANT_ID;
+
   @Mock
   private TransactionRepository repository;
 
@@ -50,10 +52,10 @@ class MerchantServiceTest {
 
   @Test
   void dashboardComputesAccurateTotalsAndSuccessRateFromAggregates() {
-    when(repository.count()).thenReturn(4L);
-    when(repository.countByStatusIgnoreCase("SUCCESS")).thenReturn(2L);
-    when(repository.countByStatusIgnoreCase("FAILED")).thenReturn(1L);
-    when(repository.sumAmountByStatus("SUCCESS")).thenReturn(new BigDecimal("3700.00"));
+    when(repository.countByMerchantId(MID)).thenReturn(4L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(MID, "SUCCESS")).thenReturn(2L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(MID, "FAILED")).thenReturn(1L);
+    when(repository.sumAmountByMerchantAndStatus(MID, "SUCCESS")).thenReturn(new BigDecimal("3700.00"));
 
     DashboardResponse result = service.dashboard();
 
@@ -66,7 +68,7 @@ class MerchantServiceTest {
 
   @Test
   void dailyGroupsSuccessfulTransactionsAscending() {
-    when(repository.findByStatusIgnoreCaseOrderByTransactionTimeAsc("SUCCESS"))
+    when(repository.findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeAsc(MID, "SUCCESS"))
         .thenReturn(List.of(sampleTransactions.get(1), sampleTransactions.get(0)));
 
     List<DailyMetricResponse> daily = service.daily();
@@ -80,7 +82,8 @@ class MerchantServiceTest {
 
   @Test
   void periodAnalyticsComputesWeeklyBucketsAndRejectsInvalidGranularity() {
-    when(repository.findByTransactionTimeBetweenOrderByTransactionTimeAsc(any(), any()))
+    when(repository.findByMerchantIdAndTransactionTimeBetweenOrderByTransactionTimeAsc(
+        eq(MID), any(), any()))
         .thenReturn(sampleTransactions);
 
     List<PeriodMetricResponse> weekly = service.periodAnalytics("weekly");
@@ -93,7 +96,7 @@ class MerchantServiceTest {
 
   @Test
   void insightsIdentifiesTopPaymentMethod() {
-    when(repository.summarizeSuccessfulByPaymentMethod()).thenReturn(List.of(
+    when(repository.summarizeSuccessfulByMerchantAndPaymentMethod(MID)).thenReturn(List.of(
         new Object[]{"CARD", new BigDecimal("2500.00"), 1L},
         new Object[]{"UPI", new BigDecimal("1200.00"), 1L}
     ));
@@ -114,11 +117,11 @@ class MerchantServiceTest {
 
   @Test
   void assistantAnswersTodayRevenueFromDatabaseQuery() {
-    when(repository.count()).thenReturn(4L);
-    when(repository.countByStatusIgnoreCase("SUCCESS")).thenReturn(2L);
-    when(repository.countByStatusIgnoreCase("FAILED")).thenReturn(1L);
-    when(repository.sumAmountByStatus("SUCCESS")).thenReturn(new BigDecimal("3700.00"));
-    when(repository.sumAmountByStatusAndTimeRange(eq("SUCCESS"), any(), any()))
+    when(repository.countByMerchantId(MID)).thenReturn(4L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(MID, "SUCCESS")).thenReturn(2L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(MID, "FAILED")).thenReturn(1L);
+    when(repository.sumAmountByMerchantAndStatus(MID, "SUCCESS")).thenReturn(new BigDecimal("3700.00"));
+    when(repository.sumAmountByMerchantStatusAndTimeRange(eq(MID), eq("SUCCESS"), any(), any()))
         .thenReturn(new BigDecimal("1200.00"));
 
     AssistantResponse response = service.answerQuestion("How much did I receive today?");
@@ -132,7 +135,7 @@ class MerchantServiceTest {
     LocalDate from = LocalDate.now();
     LocalDate to = LocalDate.now().minusDays(3);
 
-    assertThatThrownBy(() -> service.transactions(null, null, null, null, null, from, to))
+    assertThatThrownBy(() -> service.transactions(MID, null, null, null, null, null, from, to))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("cannot be after");
   }

@@ -34,6 +34,9 @@ public class MerchantUser {
   @Column(name = "merchant_name", nullable = false, length = 150)
   private String merchantName;
 
+  @Column(name = "active_merchant_id", length = 64)
+  private String activeMerchantId;
+
   @Column(name = "auth_provider", nullable = false, length = 30)
   private String authProvider;
 
@@ -87,6 +90,21 @@ public class MerchantUser {
 
   public String getMerchantName() {
     return merchantName;
+  }
+
+  public String getActiveMerchantId() {
+    return (activeMerchantId == null || activeMerchantId.isBlank())
+        ? Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : activeMerchantId;
+  }
+
+  public void switchActiveMerchant(String merchantId, String merchantName) {
+    this.activeMerchantId = (merchantId == null || merchantId.isBlank())
+        ? Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : merchantId.trim();
+    if (merchantName != null && !merchantName.isBlank()) {
+      this.merchantName = merchantName.trim();
+    }
   }
 
   public String getAuthProvider() {

@@ -42,7 +42,14 @@ public class AnalyticsService {
   }
 
   public SmartAnalyticsResponse getSmartAnalytics() {
-    List<Transaction> all = repo.findAllByOrderByTransactionTimeDesc();
+    return getSmartAnalytics(Transaction.DEFAULT_DEMO_MERCHANT_ID);
+  }
+
+  public SmartAnalyticsResponse getSmartAnalytics(String merchantId) {
+    String mid = (merchantId == null || merchantId.isBlank())
+        ? Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : merchantId.trim();
+    List<Transaction> all = repo.findByMerchantIdOrderByTransactionTimeDesc(mid);
     LocalDate today = LocalDate.now();
 
     PeriodComparison weekly = comparePeriods("Last 7 Days vs Previous 7 Days", all, today, 7);

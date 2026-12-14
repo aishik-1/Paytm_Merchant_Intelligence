@@ -19,6 +19,7 @@ public final class TransactionSpecifications {
   }
 
   public static Specification<Transaction> filterBy(
+      String merchantId,
       String status,
       String paymentMethod,
       String paymentChannel,
@@ -29,6 +30,10 @@ public final class TransactionSpecifications {
 
     return (root, query, cb) -> {
       List<Predicate> predicates = new ArrayList<>();
+
+      if (merchantId != null && !merchantId.isBlank()) {
+        predicates.add(cb.equal(root.get("merchantId"), merchantId.trim()));
+      }
 
       addEqualsIgnoreCase(predicates, cb, root.get("status"), status);
       addEqualsIgnoreCase(predicates, cb, root.get("paymentMethod"), paymentMethod);

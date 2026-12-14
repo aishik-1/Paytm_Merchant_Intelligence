@@ -72,12 +72,19 @@ public class AssistantService {
   }
 
   public AssistantResponse ask(String rawQuestion) {
+    return ask(com.example.merchantintelligence.model.Transaction.DEFAULT_DEMO_MERCHANT_ID, rawQuestion);
+  }
+
+  public AssistantResponse ask(String merchantId, String rawQuestion) {
+    String mid = (merchantId == null || merchantId.isBlank())
+        ? com.example.merchantintelligence.model.Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : merchantId.trim();
     String question = rawQuestion == null ? "" : rawQuestion.trim();
     if (question.isBlank() || question.length() > 500) {
       throw new IllegalArgumentException("Question must contain 1–500 characters.");
     }
 
-    VerifiedSnapshot snapshot = buildVerifiedSnapshot();
+    VerifiedSnapshot snapshot = buildVerifiedSnapshot(mid);
     List<String> factsUsed = selectRelevantFacts(question, snapshot);
 
     if (llmClient.isConfigured()) {
@@ -94,28 +101,28 @@ public class AssistantService {
     return new AssistantResponse(deterministicAnswer, MODE_DETERMINISTIC, DISCLAIMER, factsUsed);
   }
 
-  private VerifiedSnapshot buildVerifiedSnapshot() {
+  private VerifiedSnapshot buildVerifiedSnapshot(String mid) {
     LocalDate today = LocalDate.now();
     LocalDateTime todayStart = today.atStartOfDay();
     LocalDateTime tomorrowStart = today.plusDays(1).atStartOfDay();
     LocalDateTime weekStart = today.minusDays(6).atStartOfDay();
 
     BigDecimal todaySuccessValue = safe(
-        repo.sumAmountByStatusAndTimeRange(STATUS_SUCCESS, todayStart, tomorrowStart));
+        repo.sumAmountByMerchantStatusAndTimeRange(mid, STATUS_SUCCESS, todayStart, tomorrowStart));
     long todaySuccessCount =
-        repo.countByStatusAndTimeRange(STATUS_SUCCESS, todayStart, tomorrowStart);
+        repo.countByMerchantStatusAndTimeRange(mid, STATUS_SUCCESS, todayStart, tomorrowStart);
     long todayFailedCount =
-        repo.countByStatusAndTimeRange(STATUS_FAILED, todayStart, tomorrowStart);
+        repo.countByMerchantStatusAndTimeRange(mid, STATUS_FAILED, todayStart, tomorrowStart);
 
     BigDecimal weekSuccessValue = safe(
-        repo.sumAmountByStatusAndTimeRange(STATUS_SUCCESS, weekStart, tomorrowStart));
+        repo.sumAmountByMerchantStatusAndTimeRange(mid, STATUS_SUCCESS, weekStart, tomorrowStart));
     long weekFailedCount =
-        repo.countByStatusAndTimeRange(STATUS_FAILED, weekStart, tomorrowStart);
+        repo.countByMerchantStatusAndTimeRange(mid, STATUS_FAILED, weekStart, tomorrowStart);
 
-    DashboardResponse dashboard = merchantService.dashboard();
-    InsightsResponse insights = merchantService.insights();
-    SmartAnalyticsResponse smart = analyticsService.getSmartAnalytics();
-    ReconciliationResponse recon = reconciliationService.getReconciliationReport();
+    DashboardResponse dashboard = merchantService.dashboard(mid);
+    InsightsResponse insights = merchantService.insights(mid);
+    SmartAnalyticsResponse smart = analyticsService.getSmartAnalytics(mid);
+    ReconciliationResponse recon = reconciliationService.getReconciliationReport(mid);
 
     return new VerifiedSnapshot(
         today.toString(),

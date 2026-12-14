@@ -48,7 +48,12 @@ public class SecurityConfig {
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-            .requestMatchers("/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/demo")
+            .requestMatchers(
+                "/api/health",
+                "/api/auth/config",
+                "/api/auth/google",
+                "/api/auth/demo",
+                "/api/webhooks/payments")
             .permitAll()
             .requestMatchers("/api/**").authenticated()
             .anyRequest().permitAll()

@@ -26,3 +26,5 @@ services:
         generateValue: true
       - key: DEMO_LOGIN_ENABLED
         value: "false"
+      - key: WEBHOOK_SECRET
+        sync: false

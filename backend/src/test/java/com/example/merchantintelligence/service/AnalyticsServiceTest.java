@@ -54,7 +54,8 @@ class AnalyticsServiceTest {
         )
     );
 
-    when(repository.findAllByOrderByTransactionTimeDesc()).thenReturn(records);
+    when(repository.findByMerchantIdOrderByTransactionTimeDesc(Transaction.DEFAULT_DEMO_MERCHANT_ID))
+        .thenReturn(records);
 
     SmartAnalyticsResponse smart = analyticsService.getSmartAnalytics();
 

@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 @Table(
     name = "transactions",
     indexes = {
+      @Index(name = "idx_transactions_merchant", columnList = "merchant_id"),
       @Index(name = "idx_transactions_time", columnList = "transaction_time"),
       @Index(name = "idx_transactions_status", columnList = "status"),
       @Index(name = "idx_transactions_method", columnList = "payment_method"),
@@ -25,9 +26,14 @@ import java.time.LocalDateTime;
 )
 public class Transaction {
 
+  public static final String DEFAULT_DEMO_MERCHANT_ID = "DEMO_STORE";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
+
+  @Column(name = "merchant_id", length = 64)
+  private String merchantId;
 
   @Column(name = "reference_id", nullable = false, unique = true, length = 64)
   private String referenceId;
@@ -108,6 +114,39 @@ public class Transaction {
       String settlementBatchId,
       LocalDateTime transactionTime,
       LocalDateTime settledAt) {
+    this(
+        DEFAULT_DEMO_MERCHANT_ID,
+        referenceId,
+        customerLabel,
+        paymentMethod,
+        paymentChannel,
+        amount,
+        feeAmount,
+        settledAmount,
+        status,
+        failureReason,
+        settlementStatus,
+        settlementBatchId,
+        transactionTime,
+        settledAt);
+  }
+
+  public Transaction(
+      String merchantId,
+      String referenceId,
+      String customerLabel,
+      String paymentMethod,
+      String paymentChannel,
+      BigDecimal amount,
+      BigDecimal feeAmount,
+      BigDecimal settledAmount,
+      String status,
+      String failureReason,
+      String settlementStatus,
+      String settlementBatchId,
+      LocalDateTime transactionTime,
+      LocalDateTime settledAt) {
+    this.merchantId = (merchantId == null || merchantId.isBlank()) ? DEFAULT_DEMO_MERCHANT_ID : merchantId;
     this.referenceId = referenceId;
     this.customerLabel = customerLabel;
     this.paymentMethod = paymentMethod;
@@ -125,6 +164,14 @@ public class Transaction {
 
   public Long getId() {
     return id;
+  }
+
+  public String getMerchantId() {
+    return merchantId == null || merchantId.isBlank() ? DEFAULT_DEMO_MERCHANT_ID : merchantId;
+  }
+
+  public void setMerchantId(String merchantId) {
+    this.merchantId = merchantId;
   }
 
   public String getReferenceId() {

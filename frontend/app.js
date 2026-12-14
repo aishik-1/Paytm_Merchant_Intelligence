@@ -21,6 +21,7 @@ let salesChart;
 let mixChart;
 let searchTimer;
 let latestReconciliation = null;
+let liveEventSource = null;
 
 function loadStoredSession() {
   try {
@@ -81,10 +82,20 @@ function applyUserProfile(user) {
   const emailEl = document.getElementById("userEmail");
   const avatarEl = document.getElementById("userAvatar");
   const initialsEl = document.getElementById("userInitials");
+  const activeMerchant = user.activeMerchantId || "DEMO_STORE";
 
   nameEl.textContent = user.fullName || user.merchantName || "Metro Stores";
   emailEl.textContent = user.email || "";
   initialsEl.textContent = initialsFor(user.fullName || user.merchantName);
+
+  const badgeEl = document.getElementById("activeMerchantBadge");
+  if (badgeEl) {
+    badgeEl.textContent = `MERCHANT: ${activeMerchant}`;
+  }
+  const welcomeNameEl = document.getElementById("welcomeMerchantName");
+  if (welcomeNameEl) {
+    welcomeNameEl.textContent = user.merchantName || "Metro Stores";
+  }
 
   if (user.pictureUrl) {
     avatarEl.src = user.pictureUrl;
@@ -96,6 +107,72 @@ function applyUserProfile(user) {
   }
 }
 
+function closeLiveStream() {
+  if (liveEventSource) {
+    liveEventSource.close();
+    liveEventSource = null;
+  }
+  const badge = document.getElementById("liveStreamBadge");
+  if (badge) {
+    badge.textContent = "LIVE STREAM: OFF";
+    badge.className = "badge badge-neutral";
+  }
+}
+
+function prependLiveFeedItem(tx) {
+  const log = document.getElementById("liveFeedLog");
+  if (!log) return;
+  if (log.querySelector("span.muted")) {
+    log.innerHTML = "";
+  }
+  const item = document.createElement("div");
+  item.className = "live-feed-item";
+  item.innerHTML = `
+    <span><strong>${escapeHtml(tx.referenceId)}</strong> &middot; ${escapeHtml(tx.paymentChannel || tx.paymentMethod)} &middot; ${escapeHtml(tx.customerLabel)}</span>
+    <span>${formatCurrency(tx.amount)} <span class="badge ${statusBadgeClass(tx.status)}">${escapeHtml(tx.status)}</span></span>
+  `;
+  log.prepend(item);
+  while (log.children.length > 8) {
+    log.removeChild(log.lastChild);
+  }
+}
+
+function startLiveStream() {
+  closeLiveStream();
+  const token = state.session?.token;
+  if (!token || typeof EventSource === "undefined") {
+    return;
+  }
+
+  const badge = document.getElementById("liveStreamBadge");
+  const url = `${API_BASE}/payments/stream?token=${encodeURIComponent(token)}`;
+  liveEventSource = new EventSource(url);
+
+  liveEventSource.addEventListener("connected", () => {
+    if (badge) {
+      badge.textContent = "LIVE STREAM: ON";
+      badge.className = "badge badge-success";
+    }
+  });
+
+  liveEventSource.addEventListener("payment", async (event) => {
+    try {
+      const tx = JSON.parse(event.data);
+      prependLiveFeedItem(tx);
+      await loadDashboard();
+    } catch {
+      // Ignore malformed SSE frame
+    }
+  });
+
+  liveEventSource.onerror = () => {
+    if (badge) {
+      badge.textContent = "LIVE STREAM: RECONNECTING";
+      badge.className = "badge badge-pending";
+    }
+  };
+}
+
 function showLoginGate() {
   document.getElementById("appShell").classList.add("hidden");
   document.getElementById("loginGate").classList.remove("hidden");
@@ -105,6 +182,7 @@ function showWorkspace(user) {
   applyUserProfile(user);
   document.getElementById("loginGate").classList.add("hidden");
   document.getElementById("appShell").classList.remove("hidden");
+  startLiveStream();
 }
 
 async function handleGoogleCredentialResponse(response) {
@@ -174,6 +252,7 @@ async function handleDemoLogin() {
 }
 
 function handleLogout() {
+  closeLiveStream();
   clearSession();
   if (window.google?.accounts?.id) {
     window.google.accounts.id.disableAutoSelect();
@@ -201,8 +280,9 @@ function escapeHtml(value) {
 
 async function apiRequest(path, options = {}) {
   const { skipAuthHeader = false, retries = 0, timeoutMs = 45000, ...fetchOptions } = options;
+  const isFormData = fetchOptions.body instanceof FormData;
   const headers = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(fetchOptions.headers || {}),
   };
 
@@ -639,6 +719,191 @@ function renderReconciliation(recon) {
     .join("") || '<tr><td colspan="5">No settlement batches available.</td></tr>';
 }
 
+async function loadGateways() {
+  const connections = await apiRequest("/gateways");
+  const activeMerchant = state.session?.user?.activeMerchantId || "DEMO_STORE";
+
+  const switcher = document.getElementById("merchantSwitcher");
+  const options = ['<option value="DEMO_STORE">DEMO_STORE (Demo Dataset)</option>'];
+  connections.forEach((conn) => {
+    options.push(
+      `<option value="${escapeHtml(conn.merchantId)}">${escapeHtml(conn.displayName)} (${escapeHtml(conn.provider)} · ${conn.transactionCount} txns)</option>`
+    );
+  });
+  switcher.innerHTML = options.join("");
+  switcher.value = activeMerchant;
+
+  const listEl = document.getElementById("connectedGatewaysList");
+  listEl.innerHTML = connections
+    .map((conn) => {
+      const statusBadge = conn.active
+        ? '<span class="badge badge-success">ACTIVE</span>'
+        : `<button class="btn-secondary switch-gw-btn" data-merchant="${escapeHtml(conn.merchantId)}" type="button">Use Workspace</button>`;
+      return `
+        <div class="gateway-item">
+          <div>
+            <strong>${escapeHtml(conn.displayName)} (${escapeHtml(conn.provider)})</strong>
+            <span class="muted">ID: ${escapeHtml(conn.maskedKeyHint || conn.merchantId)} &middot; ${conn.transactionCount} txns</span>
+          </div>
+          ${statusBadge}
+        </div>`;
+    })
+    .join("");
+
+  listEl.querySelectorAll(".switch-gw-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchMerchantWorkspace(btn.dataset.merchant));
+  });
+}
+
+async function switchMerchantWorkspace(merchantId) {
+  const statusEl = document.getElementById("gatewayStatusMsg");
+  statusEl.textContent = "Switching merchant workspace...";
+  try {
+    const updatedProfile = await apiRequest("/gateways/switch", {
+      method: "POST",
+      body: JSON.stringify({ merchantId }),
+    });
+    saveSession({ token: state.session.token, user: updatedProfile });
+    applyUserProfile(updatedProfile);
+    startLiveStream();
+    await loadDashboard();
+    statusEl.textContent = `Active workspace: ${updatedProfile.activeMerchantId}`;
+  } catch (err) {
+    statusEl.textContent = `Switch failed: ${err.message}`;
+  }
+}
+
+async function handleConnectGateway(event) {
+  event.preventDefault();
+  const statusEl = document.getElementById("gatewayStatusMsg");
+  statusEl.textContent = "Connecting gateway and fetching transactions...";
+
+  const provider = document.getElementById("gatewayProvider").value;
+  const merchantId = document.getElementById("gatewayMerchantId").value.trim();
+  const displayName = document.getElementById("gatewayDisplayName").value.trim();
+  const apiSecret = document.getElementById("gatewaySecret").value.trim();
+
+  try {
+    const result = await apiRequest("/gateways/connect", {
+      method: "POST",
+      body: JSON.stringify({ provider, merchantId, displayName, apiSecret }),
+    });
+    statusEl.textContent = result.message;
+    document.getElementById("gatewaySecret").value = "";
+
+    const profile = await apiRequest("/auth/me");
+    saveSession({ token: state.session.token, user: profile });
+    applyUserProfile(profile);
+    startLiveStream();
+    await loadDashboard();
+  } catch (err) {
+    statusEl.textContent = `Connection failed: ${err.message}`;
+  }
+}
+
+async function handleSyncActiveGateway() {
+  const statusEl = document.getElementById("gatewayStatusMsg");
+  statusEl.textContent = "Syncing gateway transactions...";
+  try {
+    const result = await apiRequest("/gateways/sync", { method: "POST" });
+    statusEl.textContent = result.message;
+    await loadDashboard();
+  } catch (err) {
+    statusEl.textContent = `Sync failed: ${err.message}`;
+  }
+}
+
+async function handleSimulateLivePayment() {
+  const statusEl = document.getElementById("gatewayStatusMsg");
+  try {
+    const tx = await apiRequest("/payments/simulate", { method: "POST" });
+    statusEl.textContent = `Live payment recorded: ${tx.referenceId} (${tx.paymentChannel} · ${formatCurrency(tx.amount)} · ${tx.status})`;
+    if (!liveEventSource || liveEventSource.readyState !== EventSource.OPEN) {
+      prependLiveFeedItem(tx);
+      await loadDashboard();
+    }
+  } catch (err) {
+    statusEl.textContent = `Simulation failed: ${err.message}`;
+  }
+}
+
+async function handleIngestCustomPayment(event) {
+  event.preventDefault();
+  const statusEl = document.getElementById("gatewayStatusMsg");
+  const channel = document.getElementById("ingestChannel").value;
+  const method = channel.includes("CARD")
+    ? "CARD"
+    : (channel.includes("WALLET") ? "WALLET" : (channel.includes("NETBANKING") ? "NETBANKING" : "UPI"));
+
+  const payload = {
+    customerLabel: document.getElementById("ingestCustomer").value.trim(),
+    paymentChannel: channel,
+    paymentMethod: method,
+    amount: Number(document.getElementById("ingestAmount").value),
+    status: document.getElementById("ingestStatus").value,
+  };
+
+  try {
+    const tx = await apiRequest("/payments/ingest", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    document.getElementById("ingestCustomer").value = "";
+    document.getElementById("ingestAmount").value = "";
+    statusEl.textContent = `Recorded ${tx.referenceId} (${formatCurrency(tx.amount)})`;
+    if (!liveEventSource || liveEventSource.readyState !== EventSource.OPEN) {
+      prependLiveFeedItem(tx);
+      await loadDashboard();
+    }
+  } catch (err) {
+    statusEl.textContent = `Ingest failed: ${err.message}`;
+  }
+}
+
+async function handleCsvUpload() {
+  const fileInput = document.getElementById("csvFileInput");
+  const statusEl = document.getElementById("csvStatusMsg");
+  if (!fileInput.files || fileInput.files.length === 0) {
+    statusEl.textContent = "Please choose a .csv file first.";
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+  statusEl.textContent = "Uploading and importing CSV records...";
+
+  try {
+    const result = await apiRequest("/transactions/import", {
+      method: "POST",
+      body: formData,
+    });
+    statusEl.textContent = result.message;
+    fileInput.value = "";
+    await loadDashboard();
+  } catch (err) {
+    statusEl.textContent = `CSV import failed: ${err.message}`;
+  }
+}
+
+function downloadSampleCsv() {
+  const today = new Date().toISOString().slice(0, 10);
+  const sample = [
+    "reference_id,customer_label,payment_method,payment_channel,amount,status,failure_reason,settlement_status,transaction_time",
+    `CSV-DEMO-101,Aarav@okaxis,UPI,GPAY_UPI,850.00,SUCCESS,,PENDING_SETTLEMENT,${today}T10:15:00`,
+    `CSV-DEMO-102,Neha Stores,UPI,PAYTM_UPI_QR,1420.00,SUCCESS,,PENDING_SETTLEMENT,${today}T11:20:00`,
+    `CSV-DEMO-103,Rohan Card,CARD,CREDIT_CARD,2600.00,FAILED,ISSUER_DECLINED,NOT_APPLICABLE,${today}T12:05:00`,
+    `CSV-DEMO-104,Priya@ybl,UPI,PHONEPE_UPI,540.00,SUCCESS,,PENDING_SETTLEMENT,${today}T13:10:00`,
+  ].join("\n");
+
+  const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "paytm_merchant_sample.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 async function loadDashboard() {
   try {
     const [dashboard, insights, periodMetrics, smartAnalytics, reconciliation] = await Promise.all([
@@ -661,6 +926,7 @@ async function loadDashboard() {
     renderPaymentMixChart(insights.paymentMethodTotals);
     renderSmartAnalytics(smartAnalytics);
     renderReconciliation(reconciliation);
+    await loadGateways();
     await loadTransactions();
   } catch (err) {
     document.getElementById("answer").textContent =
@@ -717,6 +983,15 @@ document.getElementById("demoLoginBtn").addEventListener("click", handleDemoLogi
 document.getElementById("logoutBtn").addEventListener("click", handleLogout);
 
 document.getElementById("refresh").addEventListener("click", loadDashboard);
+document.getElementById("simulateBtn").addEventListener("click", handleSimulateLivePayment);
+document.getElementById("syncGatewayBtn").addEventListener("click", handleSyncActiveGateway);
+document.getElementById("merchantSwitcher").addEventListener("change", (e) => {
+  switchMerchantWorkspace(e.target.value);
+});
+document.getElementById("connectGatewayForm").addEventListener("submit", handleConnectGateway);
+document.getElementById("ingestPaymentForm").addEventListener("submit", handleIngestCustomPayment);
+document.getElementById("uploadCsvBtn").addEventListener("click", handleCsvUpload);
+document.getElementById("downloadSampleCsvBtn").addEventListener("click", downloadSampleCsv);
 document.getElementById("reconFilter").addEventListener("change", renderReconciliationExceptions);
 
 document.querySelectorAll(".seg-btn").forEach((btn) => {

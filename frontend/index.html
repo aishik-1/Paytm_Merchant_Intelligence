@@ -64,6 +64,7 @@
     </div>
     <nav>
       <a class="active" href="#overview">Overview</a>
+      <a href="#gateways">Gateways &amp; Live Feed</a>
       <a href="#smart-analytics">Smart Analytics</a>
       <a href="#growth-insights">Growth Insights</a>
       <a href="#reconciliation">Reconciliation</a>
@@ -79,15 +80,22 @@
         <small>MERCHANT WORKSPACE</small>
         <h1>Overview</h1>
       </div>
-      <span class="pill">DEMO DATA</span>
+      <div class="header-badges">
+        <span id="activeMerchantBadge" class="pill">MERCHANT: DEMO_STORE</span>
+        <span id="liveStreamBadge" class="badge badge-neutral">LIVE STREAM: OFF</span>
+      </div>
     </header>
 
     <section class="welcome">
       <div>
-        <h2>Good to see you, Metro Stores</h2>
-        <p>Payment mix performance, transaction health, and operational insights.</p>
+        <h2>Good to see you, <span id="welcomeMerchantName">Metro Stores</span></h2>
+        <p>Payment mix performance, transaction health, and live merchant gateway tracking.</p>
       </div>
-      <button id="refresh" class="btn-secondary" type="button">&#8635; Refresh</button>
+      <div class="welcome-actions">
+        <button id="simulateBtn" class="btn-primary-sm" type="button">+ Simulate Live Payment</button>
+        <button id="syncGatewayBtn" class="btn-secondary" type="button">&#8635; Sync Gateway</button>
+        <button id="refresh" class="btn-secondary" type="button">&#8635; Refresh</button>
+      </div>
     </section>
 
     <section class="metrics">
@@ -149,6 +157,87 @@
           <p id="insightText">Analysing transaction data.</p>
         </div>
       </article>
+    </section>
+
+    <section class="panel" id="gateways">
+      <div class="panel-head">
+        <div>
+          <small>MERCHANT GATEWAY &amp; LIVE TRACKING</small>
+          <h3>Connect Merchant ID, Live Payment Feed &amp; CSV Import</h3>
+        </div>
+        <select id="merchantSwitcher" aria-label="Switch active merchant workspace">
+          <option value="DEMO_STORE">DEMO_STORE (Demo Dataset)</option>
+        </select>
+      </div>
+
+      <div class="grid">
+        <div class="subpanel">
+          <h4>Connect Merchant Payment Gateway</h4>
+          <p class="muted" style="margin-bottom:10px;">
+            Enter your Razorpay Test/Live keys (pulls real <code>pay_...</code> IDs) or connect a safe Paytm Business Sandbox MID.
+          </p>
+          <form id="connectGatewayForm" class="stacked-form">
+            <div class="form-row-2">
+              <select id="gatewayProvider" aria-label="Gateway provider">
+                <option value="RAZORPAY">Razorpay (Test / Live API)</option>
+                <option value="PAYTM_SANDBOX">Paytm Business Sandbox (Demo MID)</option>
+              </select>
+              <input id="gatewayMerchantId" maxlength="64" placeholder="Merchant ID / Razorpay Key ID (rzp_test_...)" required>
+            </div>
+            <div class="form-row-2">
+              <input id="gatewayDisplayName" maxlength="120" placeholder="Store / Business Name (optional)">
+              <input id="gatewaySecret" type="password" maxlength="200" placeholder="Razorpay Key Secret (encrypted server-side)">
+            </div>
+            <div class="form-actions">
+              <button type="submit">Connect &amp; Fetch Transactions</button>
+              <span id="gatewayStatusMsg" class="muted"></span>
+            </div>
+          </form>
+
+          <div id="connectedGatewaysList" class="gateway-list"></div>
+        </div>
+
+        <div class="subpanel">
+          <h4>Live Multi-App Feed &amp; CSV Statement Import</h4>
+          <form id="ingestPaymentForm" class="stacked-form">
+            <div class="form-row-3">
+              <input id="ingestCustomer" maxlength="120" placeholder="Customer / VPA (e.g. rahul@okicici)" required>
+              <select id="ingestChannel" aria-label="Payment app or channel">
+                <option value="PAYTM_UPI_QR">Paytm UPI QR</option>
+                <option value="PAYTM_SOUNDBOX_UPI">Paytm Soundbox</option>
+                <option value="GPAY_UPI">Google Pay (GPay UPI)</option>
+                <option value="PHONEPE_UPI">PhonePe UPI</option>
+                <option value="PAYTM_WALLET">Paytm Wallet</option>
+                <option value="CREDIT_CARD">Credit Card</option>
+                <option value="NETBANKING">NetBanking</option>
+              </select>
+              <input id="ingestAmount" type="number" min="1" step="0.01" placeholder="Amount ₹" required>
+            </div>
+            <div class="form-row-2">
+              <select id="ingestStatus" aria-label="Payment status">
+                <option value="SUCCESS">SUCCESS</option>
+                <option value="FAILED">FAILED</option>
+                <option value="PENDING">PENDING</option>
+              </select>
+              <button type="submit">Record Live Payment</button>
+            </div>
+          </form>
+
+          <div class="csv-box">
+            <strong>Import CSV Statement (Paytm / GPay / Bank Export)</strong>
+            <div class="csv-controls">
+              <input id="csvFileInput" type="file" accept=".csv,text/csv">
+              <button id="uploadCsvBtn" class="btn-secondary" type="button">Upload CSV</button>
+              <button id="downloadSampleCsvBtn" class="btn-secondary" type="button">Sample CSV</button>
+            </div>
+            <div id="csvStatusMsg" class="muted"></div>
+          </div>
+
+          <div id="liveFeedLog" class="live-feed-log">
+            <span class="muted">Live payment events will appear here automatically.</span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="panel" id="smart-analytics">

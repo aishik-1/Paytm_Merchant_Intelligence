@@ -36,7 +36,15 @@ public class ReconciliationService {
   }
 
   public ReconciliationResponse getReconciliationReport() {
-    List<Transaction> successful = repo.findByStatusIgnoreCaseOrderByTransactionTimeDesc(STATUS_SUCCESS);
+    return getReconciliationReport(Transaction.DEFAULT_DEMO_MERCHANT_ID);
+  }
+
+  public ReconciliationResponse getReconciliationReport(String merchantId) {
+    String mid = (merchantId == null || merchantId.isBlank())
+        ? Transaction.DEFAULT_DEMO_MERCHANT_ID
+        : merchantId.trim();
+    List<Transaction> successful =
+        repo.findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeDesc(mid, STATUS_SUCCESS);
 
     long settledCount = countBySettlement(successful, SETTLEMENT_SETTLED);
     long pendingCount = countBySettlement(successful, SETTLEMENT_PENDING);

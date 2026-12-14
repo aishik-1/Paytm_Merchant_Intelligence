@@ -52,6 +52,14 @@ public class DemoDataLoader {
   @Bean
   CommandLineRunner seed(TransactionRepository repo) {
     return args -> {
+      if (repo.countByMerchantIdIsNull() > 0) {
+        List<Transaction> unassigned = repo.findAll().stream()
+            .filter(t -> t.getMerchantId() == null || Transaction.DEFAULT_DEMO_MERCHANT_ID.equals(t.getMerchantId()))
+            .toList();
+        unassigned.forEach(t -> t.setMerchantId(Transaction.DEFAULT_DEMO_MERCHANT_ID));
+        repo.saveAll(unassigned);
+      }
+
       long existingCount = repo.count();
       if (existingCount > 0 && repo.countBySettlementStatusIsNull() == 0) {
         return;

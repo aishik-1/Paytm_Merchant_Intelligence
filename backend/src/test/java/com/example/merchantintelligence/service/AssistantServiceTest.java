@@ -69,21 +69,25 @@ class AssistantServiceTest {
         )
     );
 
-    when(repository.findAllByOrderByTransactionTimeDesc()).thenReturn(all);
-    when(repository.findByStatusIgnoreCaseOrderByTransactionTimeDesc("SUCCESS"))
+    String mid = Transaction.DEFAULT_DEMO_MERCHANT_ID;
+    when(repository.findByMerchantIdOrderByTransactionTimeDesc(mid)).thenReturn(all);
+    when(repository.findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeDesc(mid, "SUCCESS"))
         .thenReturn(List.of(all.get(0), all.get(1)));
-    when(repository.count()).thenReturn(3L);
-    when(repository.countByStatusIgnoreCase("SUCCESS")).thenReturn(2L);
-    when(repository.countByStatusIgnoreCase("FAILED")).thenReturn(1L);
-    when(repository.sumAmountByStatus("SUCCESS")).thenReturn(new BigDecimal("39000.00"));
-    when(repository.summarizeSuccessfulByPaymentMethod()).thenReturn(List.of(
+    when(repository.countByMerchantId(mid)).thenReturn(3L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(mid, "SUCCESS")).thenReturn(2L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(mid, "FAILED")).thenReturn(1L);
+    when(repository.sumAmountByMerchantAndStatus(mid, "SUCCESS"))
+        .thenReturn(new BigDecimal("39000.00"));
+    when(repository.summarizeSuccessfulByMerchantAndPaymentMethod(mid)).thenReturn(List.of(
         new Object[]{"CARD", new BigDecimal("24500.00"), 1L},
         new Object[]{"UPI", new BigDecimal("14500.00"), 1L}
     ));
-    when(repository.sumAmountByStatusAndTimeRange(eq("SUCCESS"), any(), any()))
+    when(repository.sumAmountByMerchantStatusAndTimeRange(eq(mid), eq("SUCCESS"), any(), any()))
         .thenReturn(new BigDecimal("14500.00"));
-    when(repository.countByStatusAndTimeRange(eq("SUCCESS"), any(), any())).thenReturn(1L);
-    when(repository.countByStatusAndTimeRange(eq("FAILED"), any(), any())).thenReturn(1L);
+    when(repository.countByMerchantStatusAndTimeRange(eq(mid), eq("SUCCESS"), any(), any()))
+        .thenReturn(1L);
+    when(repository.countByMerchantStatusAndTimeRange(eq(mid), eq("FAILED"), any(), any()))
+        .thenReturn(1L);
   }
 
   @Test

@@ -10,6 +10,7 @@ public record UserProfileResponse(
     String fullName,
     String pictureUrl,
     String merchantName,
+    String activeMerchantId,
     String authProvider
 ) {
   public static UserProfileResponse from(MerchantUser user) {
@@ -18,6 +19,7 @@ public record UserProfileResponse(
         user.getFullName(),
         user.getPictureUrl(),
         user.getMerchantName(),
+        user.getActiveMerchantId(),
         user.getAuthProvider()
     );
   }

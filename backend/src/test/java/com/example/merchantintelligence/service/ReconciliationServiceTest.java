@@ -46,7 +46,8 @@ class ReconciliationServiceTest {
         )
     );
 
-    when(repository.findByStatusIgnoreCaseOrderByTransactionTimeDesc("SUCCESS"))
+    when(repository.findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeDesc(
+        Transaction.DEFAULT_DEMO_MERCHANT_ID, "SUCCESS"))
         .thenReturn(successful);
 
     ReconciliationResponse report = reconciliationService.getReconciliationReport();

@@ -163,6 +163,8 @@ Base URL (local): `http://localhost:8080/api`
 | `POST` | `/payments/simulate` | Simulate a multi-app live payment (Paytm QR, Soundbox, GPay, PhonePe, Card) |
 | `GET` | `/payments/stream` | Server-Sent Events (SSE) stream of live payment events |
 | `POST` | `/webhooks/payments` | External webhook receiver (requires `X-Webhook-Secret`) |
+| `POST` | `/create-order` | Create a Razorpay Standard Checkout order (`amount` in paise &ge; 100) |
+| `POST` | `/verify-payment` | Verify Razorpay HMAC-SHA256 signature and record verified receipt |
 | `POST` | `/assistant` | Grounded AI assistant (`{"question": "..."}`) |
 
 ---

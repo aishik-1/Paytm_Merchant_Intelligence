@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 <body>
   <div id="loginGate" class="login-gate">
@@ -195,6 +196,18 @@
           </form>
 
           <div id="connectedGatewaysList" class="gateway-list"></div>
+
+          <div class="checkout-box">
+            <strong>Accept Live Payment (Razorpay Standard Checkout)</strong>
+            <p class="muted" style="margin: 3px 0 8px;">
+              Creates a live Razorpay order (<code>POST /api/create-order</code>), opens the Checkout modal, and verifies HMAC-SHA256 signatures server-side.
+            </p>
+            <div class="checkout-controls">
+              <input id="checkoutAmountInr" type="number" min="1" step="0.01" value="499" aria-label="Checkout amount in INR">
+              <button id="razorpayPayBtn" class="btn-primary-sm" type="button">Pay with Razorpay</button>
+            </div>
+            <div id="checkoutStatusMsg" class="checkout-status hidden"></div>
+          </div>
         </div>
 
         <div class="subpanel">

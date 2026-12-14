@@ -904,6 +904,105 @@ function downloadSampleCsv() {
   URL.revokeObjectURL(url);
 }
 
+function setCheckoutStatus(message, variant = "info") {
+  const el = document.getElementById("checkoutStatusMsg");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "checkout-status";
+  if (variant === "success") el.classList.add("success");
+  if (variant === "error") el.classList.add("error");
+  el.classList.remove("hidden");
+}
+
+async function handleRazorpayCheckout() {
+  const amountInr = Number(document.getElementById("checkoutAmountInr").value);
+  const amountPaise = Math.round(amountInr * 100);
+  if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+    setCheckoutStatus("Minimum Razorpay order amount is ₹1.00 (100 paise).", "error");
+    return;
+  }
+
+  if (typeof window.Razorpay !== "function") {
+    setCheckoutStatus(
+      "Razorpay checkout.js failed to load. Check your connection or browser blocker.",
+      "error"
+    );
+    return;
+  }
+
+  const payBtn = document.getElementById("razorpayPayBtn");
+  payBtn.disabled = true;
+  setCheckoutStatus("Creating Razorpay order...", "info");
+
+  try {
+    const order = await apiRequest("/create-order", {
+      method: "POST",
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: "INR",
+        receipt: `pmi_rcpt_${Date.now()}`,
+      }),
+    });
+
+    const user = state.session?.user || {};
+    const rzp = new window.Razorpay({
+      key: order.key_id,
+      amount: order.amount,
+      currency: order.currency,
+      name: user.merchantName || "Paytm Merchant Intelligence",
+      description: "Live Standard Checkout",
+      order_id: order.order_id,
+      prefill: {
+        name: user.fullName || "",
+        email: user.email || "",
+      },
+      handler: async (paymentRes) => {
+        setCheckoutStatus("Verifying payment signature with backend...", "info");
+        try {
+          const verification = await apiRequest("/verify-payment", {
+            method: "POST",
+            body: JSON.stringify({
+              razorpay_payment_id: paymentRes.razorpay_payment_id,
+              razorpay_order_id: paymentRes.razorpay_order_id,
+              razorpay_signature: paymentRes.razorpay_signature,
+              amount: order.amount,
+            }),
+          });
+          setCheckoutStatus(
+            `Payment verified (${verification.paymentId})! Added to live ledger.`,
+            "success"
+          );
+          if (verification.transaction) {
+            prependLiveFeedItem(verification.transaction);
+          }
+          await loadDashboard();
+        } catch (verifyErr) {
+          setCheckoutStatus(`Verification failed: ${verifyErr.message}`, "error");
+        } finally {
+          payBtn.disabled = false;
+        }
+      },
+      modal: {
+        ondismiss: () => {
+          payBtn.disabled = false;
+          setCheckoutStatus("Payment cancelled by user before completion.", "error");
+        },
+      },
+    });
+
+    rzp.on("payment.failed", (failure) => {
+      payBtn.disabled = false;
+      const reason = failure?.error?.description || failure?.error?.reason || "Payment failed";
+      setCheckoutStatus(`Razorpay payment failed: ${reason}`, "error");
+    });
+
+    rzp.open();
+  } catch (err) {
+    payBtn.disabled = false;
+    setCheckoutStatus(`Could not start checkout: ${err.message}`, "error");
+  }
+}
+
 async function loadDashboard() {
   try {
     const [dashboard, insights, periodMetrics, smartAnalytics, reconciliation] = await Promise.all([
@@ -992,6 +1091,7 @@ document.getElementById("connectGatewayForm").addEventListener("submit", handleC
 document.getElementById("ingestPaymentForm").addEventListener("submit", handleIngestCustomPayment);
 document.getElementById("uploadCsvBtn").addEventListener("click", handleCsvUpload);
 document.getElementById("downloadSampleCsvBtn").addEventListener("click", downloadSampleCsv);
+document.getElementById("razorpayPayBtn").addEventListener("click", handleRazorpayCheckout);
 document.getElementById("reconFilter").addEventListener("change", renderReconciliationExceptions);
 
 document.querySelectorAll(".seg-btn").forEach((btn) => {

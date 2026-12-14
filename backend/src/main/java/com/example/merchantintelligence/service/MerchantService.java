@@ -42,7 +42,7 @@ public class MerchantService {
   private static final String STATUS_FAILED = "FAILED";
   private static final String ASSISTANT_MODE_BASELINE = "RULE_BASED_BASELINE";
   private static final String ASSISTANT_DISCLAIMER =
-      "Synthetic demo data; not a live Paytm service or an LLM.";
+      "Verified metrics from your active merchant workspace.";
   private static final DateTimeFormatter MONTH_LABEL_FMT = DateTimeFormatter.ofPattern("MMM yyyy");
 
   private final TransactionRepository repo;

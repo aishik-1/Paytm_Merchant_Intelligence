@@ -43,7 +43,7 @@
       <div id="authStatus" class="auth-status hidden"></div>
 
       <div class="login-footer">
-        Protected with Google Identity Services &amp; signed backend JWT sessions · Synthetic demo data
+        Protected with Google Identity Services &amp; signed backend JWT sessions
       </div>
     </div>
   </div>
@@ -57,7 +57,7 @@
         <div id="userInitials" class="user-initials">MS</div>
         <div class="merchant-meta">
           <strong id="userName">Metro Stores</strong>
-          <small id="userEmail">Demo merchant</small>
+          <small id="userEmail">Signed-in merchant</small>
         </div>
       </div>
       <button id="logoutBtn" class="btn-logout" type="button">Sign out</button>
@@ -71,7 +71,7 @@
       <a href="#transactions">Transactions</a>
       <a href="#assistant">AI Assistant</a>
     </nav>
-    <small class="side-note">&#9679; Synthetic demo environment</small>
+    <small class="side-note">&#9679; Live Razorpay &amp; CSV workspace</small>
   </aside>
 
   <main id="overview">
@@ -81,7 +81,7 @@
         <h1>Overview</h1>
       </div>
       <div class="header-badges">
-        <span id="activeMerchantBadge" class="pill">MERCHANT: DEMO_STORE</span>
+        <span id="activeMerchantBadge" class="pill">MERCHANT: —</span>
         <span id="liveStreamBadge" class="badge badge-neutral">LIVE STREAM: OFF</span>
       </div>
     </header>
@@ -89,11 +89,10 @@
     <section class="welcome">
       <div>
         <h2>Good to see you, <span id="welcomeMerchantName">Metro Stores</span></h2>
-        <p>Payment mix performance, transaction health, and live merchant gateway tracking.</p>
+        <p>Payment mix performance, transaction health, and live Razorpay history analytics.</p>
       </div>
       <div class="welcome-actions">
-        <button id="simulateBtn" class="btn-primary-sm" type="button">+ Simulate Live Payment</button>
-        <button id="syncGatewayBtn" class="btn-secondary" type="button">&#8635; Sync Gateway</button>
+        <button id="syncGatewayBtn" class="btn-primary-sm" type="button">&#8635; Sync Razorpay</button>
         <button id="refresh" class="btn-secondary" type="button">&#8635; Refresh</button>
       </div>
     </section>
@@ -107,7 +106,7 @@
       <article>
         <small>Total transactions</small>
         <strong id="totalCount">&mdash;</strong>
-        <small>90-day synthetic window</small>
+        <small>Active merchant workspace</small>
       </article>
       <article>
         <small>Success rate</small>
@@ -162,19 +161,19 @@
     <section class="panel" id="gateways">
       <div class="panel-head">
         <div>
-          <small>MERCHANT GATEWAY &amp; LIVE TRACKING</small>
-          <h3>Connect Merchant ID, Live Payment Feed &amp; CSV Import</h3>
+          <small>RAZORPAY &amp; STATEMENT IMPORT</small>
+          <h3>Razorpay History Sync, Live Stream &amp; CSV Import</h3>
         </div>
         <select id="merchantSwitcher" aria-label="Switch active merchant workspace">
-          <option value="DEMO_STORE">DEMO_STORE (Demo Dataset)</option>
+          <option value="">Loading workspace...</option>
         </select>
       </div>
 
       <div class="grid">
         <div class="subpanel">
-          <h4>Fetch Merchant Transaction History</h4>
+          <h4>Fetch Razorpay Transaction History</h4>
           <p class="muted" style="margin-bottom:10px;">
-            Fetch your Razorpay transaction history (read-only API pull) or connect a Paytm Business Sandbox MID for analytics.
+            Read-only API pull from your Razorpay account for payment mix, failure diagnostics, and settlement reconciliation.
           </p>
           <div id="envRazorpayBox" class="env-sync-box hidden">
             <div>
@@ -184,19 +183,16 @@
             <button id="syncEnvRazorpayBtn" class="btn-primary-sm" type="button">Fetch My Razorpay History</button>
           </div>
           <form id="connectGatewayForm" class="stacked-form">
+            <input id="gatewayProvider" type="hidden" value="RAZORPAY">
             <div class="form-row-2">
-              <select id="gatewayProvider" aria-label="Gateway provider">
-                <option value="RAZORPAY">Razorpay (Fetch Payment History)</option>
-                <option value="PAYTM_SANDBOX">Paytm Business Sandbox (Demo MID)</option>
-              </select>
-              <input id="gatewayMerchantId" maxlength="64" placeholder="Merchant ID / Razorpay Key ID (rzp_test_...)" required>
+              <input id="gatewayMerchantId" maxlength="64" placeholder="Razorpay Key ID (rzp_test_... or rzp_live_...)" required>
+              <input id="gatewaySecret" type="password" maxlength="200" placeholder="Razorpay Key Secret (encrypted server-side)" required>
             </div>
             <div class="form-row-2">
               <input id="gatewayDisplayName" maxlength="120" placeholder="Store / Business Name (optional)">
-              <input id="gatewaySecret" type="password" maxlength="200" placeholder="Razorpay Key Secret (encrypted server-side)">
+              <button type="submit">Connect &amp; Fetch History</button>
             </div>
             <div class="form-actions">
-              <button type="submit">Connect &amp; Fetch History</button>
               <span id="gatewayStatusMsg" class="muted"></span>
             </div>
           </form>
@@ -205,37 +201,23 @@
         </div>
 
         <div class="subpanel">
-          <h4>Live Multi-App Feed &amp; CSV Statement Import</h4>
-          <form id="ingestPaymentForm" class="stacked-form">
-            <div class="form-row-3">
-              <input id="ingestCustomer" maxlength="120" placeholder="Customer / VPA (e.g. rahul@okicici)" required>
-              <select id="ingestChannel" aria-label="Payment app or channel">
-                <option value="PAYTM_UPI_QR">Paytm UPI QR</option>
-                <option value="PAYTM_SOUNDBOX_UPI">Paytm Soundbox</option>
-                <option value="GPAY_UPI">Google Pay (GPay UPI)</option>
-                <option value="PHONEPE_UPI">PhonePe UPI</option>
-                <option value="PAYTM_WALLET">Paytm Wallet</option>
-                <option value="CREDIT_CARD">Credit Card</option>
-                <option value="NETBANKING">NetBanking</option>
-              </select>
-              <input id="ingestAmount" type="number" min="1" step="0.01" placeholder="Amount ₹" required>
+          <h4>Where to Pay (Test Mode) &amp; CSV Import</h4>
+          <div class="env-sync-box">
+            <div>
+              <strong>How to generate real Razorpay test transactions</strong>
+              <span class="muted">
+                1. Open Razorpay Dashboard (Test Mode) &rarr; Payment Links &rarr; Create Payment Link.<br>
+                2. Open the payment link, pay with UPI <code>success@razorpay</code> (or test card + OTP <code>1234</code>).<br>
+                3. Come back here and click <strong>Sync Razorpay</strong> to pull the <code>pay_...</code> history.
+              </span>
             </div>
-            <div class="form-row-2">
-              <select id="ingestStatus" aria-label="Payment status">
-                <option value="SUCCESS">SUCCESS</option>
-                <option value="FAILED">FAILED</option>
-                <option value="PENDING">PENDING</option>
-              </select>
-              <button type="submit">Record Live Payment</button>
-            </div>
-          </form>
+          </div>
 
           <div class="csv-box">
-            <strong>Import CSV Statement (Paytm / GPay / Bank Export)</strong>
+            <strong>Import CSV Statement (Razorpay / Bank Export)</strong>
             <div class="csv-controls">
               <input id="csvFileInput" type="file" accept=".csv,text/csv">
               <button id="uploadCsvBtn" class="btn-secondary" type="button">Upload CSV</button>
-              <button id="downloadSampleCsvBtn" class="btn-secondary" type="button">Sample CSV</button>
             </div>
             <div id="csvStatusMsg" class="muted"></div>
           </div>
@@ -439,7 +421,7 @@
       </form>
       <div id="answer" class="answer">Ask a question above to inspect live backend-verified answers.</div>
       <div id="verifiedFacts" class="facts-strip"></div>
-      <small id="assistantDisclaimer" class="muted">Backend-verified metrics on synthetic demo data.</small>
+      <small id="assistantDisclaimer" class="muted">Backend-verified metrics from your active merchant workspace.</small>
     </section>
 
     <footer>Independent concept prototype &middot; Not an official Paytm product</footer>

@@ -22,6 +22,7 @@ let mixChart;
 let searchTimer;
 let latestReconciliation = null;
 let liveEventSource = null;
+let autoSwitchedFromDemo = false;
 
 function loadStoredSession() {
   try {
@@ -557,10 +558,11 @@ function renderSmartAnalytics(smart) {
     })
     .join("");
 
-  document.getElementById("channelReliabilityRows").innerHTML = (smart.channelReliability || [])
-    .map((ch) => {
-      const rateClass = ch.failureRatePct >= 15 ? "badge-failed" : "badge-neutral";
-      return `
+  document.getElementById("channelReliabilityRows").innerHTML =
+    (smart.channelReliability || [])
+      .map((ch) => {
+        const rateClass = ch.failureRatePct >= 15 ? "badge-failed" : "badge-neutral";
+        return `
         <tr>
           <td><strong>${escapeHtml(ch.paymentChannel)}</strong></td>
           <td>${ch.totalCount}</td>
@@ -568,8 +570,8 @@ function renderSmartAnalytics(smart) {
           <td>${formatCurrency(ch.feePaid, 2)}</td>
           <td>${escapeHtml(ch.topFailureReason)}</td>
         </tr>`;
-    })
-    .join("");
+      })
+      .join("") || '<tr><td colspan="5">No channel activity recorded in this workspace yet.</td></tr>';
 
   const reasonsHtml = (smart.topFailureReasons || [])
     .map(
@@ -624,10 +626,11 @@ function renderSmartAnalytics(smart) {
     </article>
   `;
 
-  document.getElementById("recommendationsGrid").innerHTML = (smart.recommendations || [])
-    .map((rec) => {
-      const pClass = rec.priority === "HIGH" ? "badge-failed" : "badge-pending";
-      return `
+  document.getElementById("recommendationsGrid").innerHTML =
+    (smart.recommendations || [])
+      .map((rec) => {
+        const pClass = rec.priority === "HIGH" ? "badge-failed" : "badge-pending";
+        return `
         <div class="rec-card">
           <div class="rec-top">
             <span class="badge ${pClass}">${escapeHtml(rec.priority)} PRIORITY</span>
@@ -636,8 +639,8 @@ function renderSmartAnalytics(smart) {
           <div class="rec-impact">${escapeHtml(rec.impact)}</div>
           <p>${escapeHtml(rec.rationale)}</p>
         </div>`;
-    })
-    .join("");
+      })
+      .join("") || '<p class="muted">Recommendations appear automatically once transactions are fetched.</p>';
 }
 
 function renderReconciliationExceptions() {
@@ -724,6 +727,9 @@ async function loadGateways() {
     apiRequest("/gateways"),
     apiRequest("/gateways/env-status").catch(() => ({ configured: false, keyId: "" })),
   ]);
+
+  const activeMerchant = state.session?.user?.activeMerchantId || "DEMO_STORE";
+
   const envBox = document.getElementById("envRazorpayBox");
   const envLabel = document.getElementById("envRazorpayKeyLabel");
   if (envStatus?.configured && envStatus?.keyId) {
@@ -733,10 +739,26 @@ async function loadGateways() {
     envBox.classList.add("hidden");
   }
 
-  const activeMerchant = state.session?.user?.activeMerchantId || "DEMO_STORE";
+  // Automatically leave the fallback demo dataset when a real Razorpay gateway is connected or configured.
+  if (activeMerchant === "DEMO_STORE" && !autoSwitchedFromDemo) {
+    const preferredConn = connections.find((c) => c.provider === "RAZORPAY") || connections[0];
+    if (preferredConn) {
+      autoSwitchedFromDemo = true;
+      await switchMerchantWorkspace(preferredConn.merchantId);
+      return;
+    }
+    if (envStatus?.configured) {
+      autoSwitchedFromDemo = true;
+      await handleSyncEnvRazorpay();
+      return;
+    }
+  }
 
   const switcher = document.getElementById("merchantSwitcher");
-  const options = ['<option value="DEMO_STORE">DEMO_STORE (Demo Dataset)</option>'];
+  const options = [];
+  if (connections.length === 0 || activeMerchant === "DEMO_STORE") {
+    options.push('<option value="DEMO_STORE">No gateway connected yet</option>');
+  }
   connections.forEach((conn) => {
     options.push(
       `<option value="${escapeHtml(conn.merchantId)}">${escapeHtml(conn.displayName)} (${escapeHtml(conn.provider)} · ${conn.transactionCount} txns)</option>`
@@ -746,12 +768,13 @@ async function loadGateways() {
   switcher.value = activeMerchant;
 
   const listEl = document.getElementById("connectedGatewaysList");
-  listEl.innerHTML = connections
-    .map((conn) => {
-      const statusBadge = conn.active
-        ? '<span class="badge badge-success">ACTIVE</span>'
-        : `<button class="btn-secondary switch-gw-btn" data-merchant="${escapeHtml(conn.merchantId)}" type="button">Use Workspace</button>`;
-      return `
+  listEl.innerHTML =
+    connections
+      .map((conn) => {
+        const statusBadge = conn.active
+          ? '<span class="badge badge-success">ACTIVE</span>'
+          : `<button class="btn-secondary switch-gw-btn" data-merchant="${escapeHtml(conn.merchantId)}" type="button">Use Workspace</button>`;
+        return `
         <div class="gateway-item">
           <div>
             <strong>${escapeHtml(conn.displayName)} (${escapeHtml(conn.provider)})</strong>
@@ -759,8 +782,8 @@ async function loadGateways() {
           </div>
           ${statusBadge}
         </div>`;
-    })
-    .join("");
+      })
+      .join("") || '<span class="muted">No Razorpay account connected yet.</span>';
 
   listEl.querySelectorAll(".switch-gw-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchMerchantWorkspace(btn.dataset.merchant));
@@ -842,53 +865,6 @@ async function handleSyncActiveGateway() {
   }
 }
 
-async function handleSimulateLivePayment() {
-  const statusEl = document.getElementById("gatewayStatusMsg");
-  try {
-    const tx = await apiRequest("/payments/simulate", { method: "POST" });
-    statusEl.textContent = `Live payment recorded: ${tx.referenceId} (${tx.paymentChannel} · ${formatCurrency(tx.amount)} · ${tx.status})`;
-    if (!liveEventSource || liveEventSource.readyState !== EventSource.OPEN) {
-      prependLiveFeedItem(tx);
-      await loadDashboard();
-    }
-  } catch (err) {
-    statusEl.textContent = `Simulation failed: ${err.message}`;
-  }
-}
-
-async function handleIngestCustomPayment(event) {
-  event.preventDefault();
-  const statusEl = document.getElementById("gatewayStatusMsg");
-  const channel = document.getElementById("ingestChannel").value;
-  const method = channel.includes("CARD")
-    ? "CARD"
-    : (channel.includes("WALLET") ? "WALLET" : (channel.includes("NETBANKING") ? "NETBANKING" : "UPI"));
-
-  const payload = {
-    customerLabel: document.getElementById("ingestCustomer").value.trim(),
-    paymentChannel: channel,
-    paymentMethod: method,
-    amount: Number(document.getElementById("ingestAmount").value),
-    status: document.getElementById("ingestStatus").value,
-  };
-
-  try {
-    const tx = await apiRequest("/payments/ingest", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    document.getElementById("ingestCustomer").value = "";
-    document.getElementById("ingestAmount").value = "";
-    statusEl.textContent = `Recorded ${tx.referenceId} (${formatCurrency(tx.amount)})`;
-    if (!liveEventSource || liveEventSource.readyState !== EventSource.OPEN) {
-      prependLiveFeedItem(tx);
-      await loadDashboard();
-    }
-  } catch (err) {
-    statusEl.textContent = `Ingest failed: ${err.message}`;
-  }
-}
-
 async function handleCsvUpload() {
   const fileInput = document.getElementById("csvFileInput");
   const statusEl = document.getElementById("csvStatusMsg");
@@ -912,25 +888,6 @@ async function handleCsvUpload() {
   } catch (err) {
     statusEl.textContent = `CSV import failed: ${err.message}`;
   }
-}
-
-function downloadSampleCsv() {
-  const today = new Date().toISOString().slice(0, 10);
-  const sample = [
-    "reference_id,customer_label,payment_method,payment_channel,amount,status,failure_reason,settlement_status,transaction_time",
-    `CSV-DEMO-101,Aarav@okaxis,UPI,GPAY_UPI,850.00,SUCCESS,,PENDING_SETTLEMENT,${today}T10:15:00`,
-    `CSV-DEMO-102,Neha Stores,UPI,PAYTM_UPI_QR,1420.00,SUCCESS,,PENDING_SETTLEMENT,${today}T11:20:00`,
-    `CSV-DEMO-103,Rohan Card,CARD,CREDIT_CARD,2600.00,FAILED,ISSUER_DECLINED,NOT_APPLICABLE,${today}T12:05:00`,
-    `CSV-DEMO-104,Priya@ybl,UPI,PHONEPE_UPI,540.00,SUCCESS,,PENDING_SETTLEMENT,${today}T13:10:00`,
-  ].join("\n");
-
-  const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "paytm_merchant_sample.csv";
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 async function loadDashboard() {
@@ -1012,15 +969,12 @@ document.getElementById("demoLoginBtn").addEventListener("click", handleDemoLogi
 document.getElementById("logoutBtn").addEventListener("click", handleLogout);
 
 document.getElementById("refresh").addEventListener("click", loadDashboard);
-document.getElementById("simulateBtn").addEventListener("click", handleSimulateLivePayment);
 document.getElementById("syncGatewayBtn").addEventListener("click", handleSyncActiveGateway);
 document.getElementById("merchantSwitcher").addEventListener("change", (e) => {
   switchMerchantWorkspace(e.target.value);
 });
 document.getElementById("connectGatewayForm").addEventListener("submit", handleConnectGateway);
-document.getElementById("ingestPaymentForm").addEventListener("submit", handleIngestCustomPayment);
 document.getElementById("uploadCsvBtn").addEventListener("click", handleCsvUpload);
-document.getElementById("downloadSampleCsvBtn").addEventListener("click", downloadSampleCsv);
 document.getElementById("syncEnvRazorpayBtn").addEventListener("click", handleSyncEnvRazorpay);
 document.getElementById("reconFilter").addEventListener("change", renderReconciliationExceptions);
 

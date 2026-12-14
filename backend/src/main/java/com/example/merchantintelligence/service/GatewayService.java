@@ -167,16 +167,14 @@ public class GatewayService {
     connectionRepo.save(connection);
 
     long totalForMerchant = txRepo.countByMerchantId(merchantId);
-    if (totalForMerchant > 0) {
-      MerchantUser user = loadUser(ownerSub);
-      user.switchActiveMerchant(merchantId, displayName);
-      userRepo.save(user);
-    }
+    MerchantUser user = loadUser(ownerSub);
+    user.switchActiveMerchant(merchantId, displayName);
+    userRepo.save(user);
 
     String msg = totalForMerchant == 0
         ? String.format(
-            "Connected %s (%s), but 0 transactions exist in this Razorpay account yet. Keeping your current workspace active until payments arrive.",
-            displayName, provider)
+            "Connected %s (%s) and activated workspace %s. 0 transactions exist in this Razorpay account yet — pay a Test Mode Payment Link in Razorpay Dashboard, then click Sync Razorpay.",
+            displayName, provider, merchantId)
         : String.format(
             "Connected %s (%s). Fetched %d transactions (%d new, %d already synced).",
             displayName, provider, fetched.size(), inserted, fetched.size() - inserted);

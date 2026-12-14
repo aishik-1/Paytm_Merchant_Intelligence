@@ -37,7 +37,7 @@ public class AssistantService {
   private static final String MODE_DETERMINISTIC = "DETERMINISTIC_VERIFIED";
   private static final String MODE_LLM_GROUNDED = "LLM_GROUNDED";
   private static final String DISCLAIMER =
-      "All financial figures come strictly from backend database queries on synthetic demo data.";
+      "All financial figures come strictly from backend database queries for your active merchant workspace.";
 
   private static final String SYSTEM_PROMPT = """
       You are the Paytm Merchant Intelligence AI Assistant helping a small/medium merchant understand

@@ -46,7 +46,9 @@ class AssistantServiceTest {
         llmClient,
         new ObjectMapper().findAndRegisterModules()
     );
+  }
 
+  private void stubDemoMerchantDataset() {
     LocalDate today = LocalDate.now();
     LocalDateTime todayTx = today.atTime(13, 15);
     LocalDateTime bestDayTx = today.minusDays(4).atTime(19, 30);
@@ -92,6 +94,7 @@ class AssistantServiceTest {
 
   @Test
   void answersHighestDayAndMonthlyPerformanceDeterministicallyWhenNoLlmConfigured() {
+    stubDemoMerchantDataset();
     when(llmClient.isConfigured()).thenReturn(false);
 
     String bestDate = LocalDate.now().minusDays(4).toString();
@@ -105,6 +108,7 @@ class AssistantServiceTest {
 
   @Test
   void usesLlmGroundedModeWhenConfiguredAndFallsBackOnFailure() {
+    stubDemoMerchantDataset();
     when(llmClient.isConfigured()).thenReturn(true);
     when(llmClient.generateGroundedAnswer(anyString(), anyString()))
         .thenReturn(Optional.of("You received ₹14500.00 today across 1 successful payment."));
@@ -119,5 +123,56 @@ class AssistantServiceTest {
     AssistantResponse fallback = assistantService.ask("How many transactions failed this week?");
     assertThat(fallback.mode()).isEqualTo("DETERMINISTIC_VERIFIED");
     assertThat(fallback.answer()).contains("1 transactions failed");
+  }
+
+  @Test
+  void answersCounterpartySearchSentVsReceivedAndMonthlyQueriesForStatementUsers() {
+    when(llmClient.isConfigured()).thenReturn(false);
+
+    String gpayMid = "USER_gpay_test";
+    LocalDateTime octTx = LocalDateTime.of(2026, 10, 15, 14, 30);
+    LocalDateTime novTx = LocalDateTime.of(2026, 11, 20, 19, 45);
+    List<Transaction> gpayRows = List.of(
+        new Transaction(
+            gpayMid, "128631577605", "Shazia Parkar", "UPI", "GPAY_RECEIVED",
+            new BigDecimal("2500.00"), BigDecimal.ZERO, new BigDecimal("2500.00"),
+            "SUCCESS", null, "SETTLED", "PDF-1", novTx, novTx
+        ),
+        new Transaction(
+            gpayMid, "624587308108", "Dominos Pizza", "UPI", "GPAY_SENT",
+            new BigDecimal("450.00"), BigDecimal.ZERO, new BigDecimal("450.00"),
+            "SUCCESS", null, "SETTLED", "PDF-2", octTx, octTx
+        )
+    );
+
+    when(repository.findByMerchantIdOrderByTransactionTimeDesc(gpayMid)).thenReturn(gpayRows);
+    when(repository.findByMerchantIdAndStatusIgnoreCaseOrderByTransactionTimeDesc(gpayMid, "SUCCESS"))
+        .thenReturn(gpayRows);
+    when(repository.countByMerchantId(gpayMid)).thenReturn(2L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(gpayMid, "SUCCESS")).thenReturn(2L);
+    when(repository.countByMerchantIdAndStatusIgnoreCase(gpayMid, "FAILED")).thenReturn(0L);
+    when(repository.sumAmountByMerchantAndStatus(gpayMid, "SUCCESS"))
+        .thenReturn(new BigDecimal("2950.00"));
+    when(repository.summarizeSuccessfulByMerchantAndPaymentMethod(gpayMid))
+        .thenReturn(List.<Object[]>of(new Object[]{"UPI", new BigDecimal("2950.00"), 2L}));
+    when(repository.sumAmountByMerchantStatusAndTimeRange(eq(gpayMid), eq("SUCCESS"), any(), any()))
+        .thenReturn(BigDecimal.ZERO);
+    when(repository.countByMerchantStatusAndTimeRange(eq(gpayMid), anyString(), any(), any()))
+        .thenReturn(0L);
+
+    AssistantResponse flow = assistantService.ask(gpayMid, "How much did I spend vs receive?");
+    assertThat(flow.answer()).contains("sent ₹450.00").contains("received ₹2500.00");
+
+    AssistantResponse dominos = assistantService.ask(gpayMid, "How much did I pay Dominos?");
+    assertThat(dominos.answer()).contains("Paid ₹450.00").contains("Dominos Pizza");
+
+    AssistantResponse oct = assistantService.ask(gpayMid, "Show my October spending");
+    assertThat(oct.answer()).contains("Oct 2026").contains("Sent ₹450.00");
+
+    AssistantResponse largest = assistantService.ask(gpayMid, "What was my largest transaction?");
+    assertThat(largest.answer()).contains("₹2500.00").contains("Shazia Parkar");
+
+    AssistantResponse senders = assistantService.ask(gpayMid, "Who sent me the most money?");
+    assertThat(senders.answer()).contains("Shazia Parkar").contains("₹2500.00");
   }
 }

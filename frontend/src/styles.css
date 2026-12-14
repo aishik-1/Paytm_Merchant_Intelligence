@@ -88,6 +88,7 @@ body {
 .login-brand h1 {
   margin: 2px 0 0;
   font-size: 20px;
+  color: var(--text-heading);
 }
 
 .login-copy {
@@ -207,7 +208,9 @@ body {
   position: fixed;
   inset: 0 auto 0 0;
   width: 230px;
-  background: var(--bg-sidebar);
+  background: rgba(14, 27, 46, 0.84);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid rgba(125, 211, 252, 0.14);
   color: #ffffff;
   padding: 25px 18px;
 }
@@ -338,8 +341,7 @@ main {
   padding: 28px 36px;
   max-width: 1500px;
   min-height: 100vh;
-  background: rgba(244, 247, 250, 0.92);
-  backdrop-filter: blur(8px);
+  background: transparent;
 }
 
 header,
@@ -354,11 +356,17 @@ header,
 }
 
 header {
-  border-bottom: 1px solid #e1e8ef;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
   padding-bottom: 16px;
 }
 
-header small,
+header small {
+  color: #7dd3fc;
+  font-size: 10px;
+  letter-spacing: 1px;
+  font-weight: 700;
+}
+
 section > small,
 .panel > small,
 .panel-head small {
@@ -371,7 +379,7 @@ section > small,
 h1 {
   margin: 6px 0 0;
   font-size: 24px;
-  color: var(--text-heading);
+  color: #f8fafc;
 }
 
 .pill {
@@ -413,9 +421,15 @@ h1 {
 .welcome h2 {
   font-size: 19px;
   margin: 0 0 4px;
+  color: #f8fafc;
 }
 
-.welcome p,
+.welcome p {
+  color: #cbd5e1;
+  font-size: 12px;
+  margin: 0;
+}
+
 .muted {
   color: var(--text-muted);
   font-size: 12px;
@@ -457,11 +471,12 @@ select,
 
 .metrics article,
 .panel {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(227, 233, 239, 0.85);
   border-radius: 12px;
   padding: 18px;
-  box-shadow: 0 4px 16px rgba(20, 36, 58, 0.03);
+  box-shadow: 0 8px 32px rgba(10, 20, 36, 0.22);
 }
 
 .metrics small {

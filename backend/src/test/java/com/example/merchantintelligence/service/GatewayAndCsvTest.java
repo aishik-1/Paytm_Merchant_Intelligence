@@ -16,9 +16,15 @@ import com.example.merchantintelligence.security.JwtSessionService;
 import com.example.merchantintelligence.security.SecretCryptoService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -186,7 +192,7 @@ class GatewayAndCsvTest {
             .header("Authorization", authHeader))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.insertedCount").value(1))
-        .andExpect(jsonPath("$.message", containsString("Imported 1 rows")));
+        .andExpect(jsonPath("$.message", containsString("Imported 1 transactions from CSV")));
 
     // 5. External webhook rejects missing secret when WEBHOOK_SECRET is blank
     mockMvc.perform(post("/api/webhooks/payments")
@@ -265,5 +271,43 @@ class GatewayAndCsvTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.merchantId").value("USER_other123"))
         .andExpect(jsonPath("$.insertedCount").value(1));
+
+    // 9. Second user uploads a Google Pay style PDF statement directly into their private workspace
+    byte[] pdfBytes = createSampleGpayPdfBytes();
+    MockMultipartFile pdfFile = new MockMultipartFile(
+        "file", "gpay_statement.pdf", "application/pdf", pdfBytes);
+    mockMvc.perform(multipart("/api/transactions/import")
+            .file(pdfFile)
+            .header("Authorization", otherAuthHeader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.provider").value("PDF_IMPORT"))
+        .andExpect(jsonPath("$.fetchedCount").value(2))
+        .andExpect(jsonPath("$.insertedCount").value(2));
+  }
+
+  private byte[] createSampleGpayPdfBytes() throws Exception {
+    try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+      PDPage page = new PDPage();
+      doc.addPage(page);
+      PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+      try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+        cs.beginText();
+        cs.setFont(font, 11);
+        cs.setLeading(16f);
+        cs.newLineAtOffset(40, 720);
+        cs.showText("Google Pay Transaction statement");
+        cs.newLine();
+        cs.showText("28 Aug, 2026 Received from Shazia Parkar Rs. 20");
+        cs.newLine();
+        cs.showText("12:20 PM UPI Transaction ID: 128631577605");
+        cs.newLine();
+        cs.showText("31 Aug, 2026 Paid to Mr Sambhav Bohra Rs. 50");
+        cs.newLine();
+        cs.showText("10:49 PM UPI Transaction ID: 624318341770");
+        cs.endText();
+      }
+      doc.save(out);
+      return out.toByteArray();
+    }
   }
 }

@@ -744,15 +744,15 @@ async function loadGateways() {
   const eyebrow = document.getElementById("sourcesEyebrow");
   const heading = document.getElementById("sourcesHeading");
   if (isAdmin) {
-    navLink.textContent = "Razorpay & CSV";
-    sideNote.innerHTML = "&#9679; Admin · Razorpay + CSV";
+    navLink.textContent = "Razorpay & PDF";
+    sideNote.innerHTML = "&#9679; Admin · Razorpay + PDF";
     eyebrow.textContent = "ADMIN PORTAL & STATEMENT IMPORT";
-    heading.textContent = "Razorpay History Sync & CSV Statement Upload";
+    heading.textContent = "Razorpay History Sync & PDF Statement Upload";
   } else {
-    navLink.textContent = "Import CSV";
-    sideNote.innerHTML = "&#9679; Private CSV workspace";
+    navLink.textContent = "Import PDF";
+    sideNote.innerHTML = "&#9679; Private PDF workspace";
     eyebrow.textContent = "STATEMENT IMPORT";
-    heading.textContent = "Upload Your Transaction History (CSV)";
+    heading.textContent = "Upload Your Transaction History (PDF)";
   }
 
   const activeMerchant = state.session?.user?.activeMerchantId || "DEMO_STORE";
@@ -784,7 +784,7 @@ async function loadGateways() {
   const options = [];
   if (connections.length === 0 || activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) {
     const fallbackVal = activeMerchant.startsWith("USER_") ? activeMerchant : "DEMO_STORE";
-    options.push(`<option value="${escapeHtml(fallbackVal)}">Personal Workspace (CSV Upload)</option>`);
+    options.push(`<option value="${escapeHtml(fallbackVal)}">Personal Workspace (PDF Upload)</option>`);
   }
   connections.forEach((conn) => {
     options.push(
@@ -896,13 +896,13 @@ async function handleCsvUpload() {
   const fileInput = document.getElementById("csvFileInput");
   const statusEl = document.getElementById("csvStatusMsg");
   if (!fileInput.files || fileInput.files.length === 0) {
-    statusEl.textContent = "Please choose a .csv file first.";
+    statusEl.textContent = "Please choose a .pdf statement first.";
     return;
   }
 
   const formData = new FormData();
   formData.append("file", fileInput.files[0]);
-  statusEl.textContent = "Uploading and importing CSV records...";
+  statusEl.textContent = "Uploading and extracting transactions from PDF...";
 
   try {
     const result = await apiRequest("/transactions/import", {
@@ -913,25 +913,12 @@ async function handleCsvUpload() {
     fileInput.value = "";
     const fileLabel = document.getElementById("csvFileLabel");
     if (fileLabel) {
-      fileLabel.textContent = "No file selected · up to 500 rows per upload";
+      fileLabel.textContent = "No PDF selected · up to 10 MB (2,000 transactions max)";
     }
     await loadDashboard();
   } catch (err) {
-    statusEl.textContent = `CSV import failed: ${err.message}`;
+    statusEl.textContent = `PDF import failed: ${err.message}`;
   }
-}
-
-function downloadCsvTemplate() {
-  const template = [
-    "reference_id,customer_label,payment_method,payment_channel,amount,status,failure_reason,settlement_status,transaction_time",
-  ].join("\n");
-  const blob = new Blob([template + "\n"], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "transactions_template.csv";
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 async function loadDashboard() {
@@ -1024,7 +1011,6 @@ document.getElementById("merchantSwitcher").addEventListener("change", (e) => {
 });
 document.getElementById("connectGatewayForm").addEventListener("submit", handleConnectGateway);
 document.getElementById("uploadCsvBtn").addEventListener("click", handleCsvUpload);
-document.getElementById("downloadTemplateBtn").addEventListener("click", downloadCsvTemplate);
 document.getElementById("syncEnvRazorpayBtn").addEventListener("click", handleSyncEnvRazorpay);
 
 const csvInputEl = document.getElementById("csvFileInput");
@@ -1034,7 +1020,7 @@ const csvFileLabelEl = document.getElementById("csvFileLabel");
 function updateSelectedCsvLabel(file) {
   if (!csvFileLabelEl) return;
   if (!file) {
-    csvFileLabelEl.textContent = "No file selected · up to 500 rows per upload";
+    csvFileLabelEl.textContent = "No PDF selected · up to 10 MB (2,000 transactions max)";
     return;
   }
   const kb = Math.max(1, Math.round(file.size / 1024));

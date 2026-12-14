@@ -64,14 +64,14 @@
     </div>
     <nav>
       <a class="active" href="#overview">Overview</a>
-      <a id="navSourcesLink" href="#gateways">Import CSV</a>
+      <a id="navSourcesLink" href="#gateways">Import PDF</a>
       <a href="#smart-analytics">Smart Analytics</a>
       <a href="#growth-insights">Growth Insights</a>
       <a href="#reconciliation">Reconciliation</a>
       <a href="#transactions">Transactions</a>
       <a href="#assistant">AI Assistant</a>
     </nav>
-    <small id="sidebarEnvNote" class="side-note">&#9679; Private user workspace</small>
+    <small id="sidebarEnvNote" class="side-note">&#9679; Private PDF workspace</small>
   </aside>
 
   <main id="overview">
@@ -100,9 +100,9 @@
     <div id="emptyWorkspaceBanner" class="welcome-empty-banner hidden">
       <div>
         <strong>Your private analytics workspace is empty</strong>
-        <span>Upload a CSV statement from Paytm, GPay, Razorpay, or your bank to generate charts, failure diagnostics, and AI insights.</span>
+        <span>Upload your Google Pay, Paytm, or Bank statement PDF below to generate payment charts, insights, and AI analytics.</span>
       </div>
-      <a href="#gateways" class="btn-primary-sm" style="text-decoration:none;">Upload CSV Statement &darr;</a>
+      <a href="#gateways" class="btn-primary-sm" style="text-decoration:none;">Upload Statement PDF &darr;</a>
     </div>
 
     <section class="metrics">
@@ -170,7 +170,7 @@
       <div class="panel-head">
         <div>
           <small id="sourcesEyebrow">STATEMENT IMPORT</small>
-          <h3 id="sourcesHeading">Upload Your Transaction History (CSV)</h3>
+          <h3 id="sourcesHeading">Upload Your Transaction History (PDF)</h3>
         </div>
         <select id="merchantSwitcher" class="hidden" aria-label="Switch active merchant workspace">
           <option value="">Loading workspace...</option>
@@ -209,24 +209,23 @@
         </div>
 
         <div id="csvImportCard" class="subpanel">
-          <h4>Upload CSV Statement</h4>
-          <p class="muted">Import transactions privately into your own workspace (supports Paytm, GPay, Razorpay &amp; Bank CSV exports).</p>
+          <h4>Upload Statement PDF</h4>
+          <p class="muted">Import transactions privately into your own workspace directly from Google Pay, Paytm, PhonePe, or Bank statement PDFs.</p>
           <div class="csv-format-pills">
-            <span class="format-pill">Paytm CSV</span>
-            <span class="format-pill">GPay / UPI Export</span>
-            <span class="format-pill">Bank Statement CSV</span>
+            <span class="format-pill">Google Pay PDF</span>
+            <span class="format-pill">Paytm Passbook PDF</span>
+            <span class="format-pill">Bank Statement PDF</span>
             <span class="format-pill">Private Workspace</span>
           </div>
 
           <div id="csvDropzone" class="csv-box">
             <label for="csvFileInput" class="csv-drop-hint">
-              <span class="csv-drop-title">Click to choose a .csv file or drag &amp; drop here</span>
-              <span id="csvFileLabel" class="muted">No file selected &middot; up to 500 rows per upload</span>
+              <span class="csv-drop-title">Click to choose a .pdf statement or drag &amp; drop here</span>
+              <span id="csvFileLabel" class="muted">No PDF selected &middot; up to 10 MB (2,000 transactions max)</span>
             </label>
-            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden">
+            <input id="csvFileInput" type="file" accept=".pdf,application/pdf" class="hidden">
             <div class="csv-controls">
-              <button id="uploadCsvBtn" class="btn-primary-sm" type="button">Import CSV Statement</button>
-              <button id="downloadTemplateBtn" class="btn-secondary" type="button">Blank CSV Template</button>
+              <button id="uploadCsvBtn" class="btn-primary-sm" type="button">Import PDF Statement</button>
             </div>
             <div id="csvStatusMsg" class="muted" style="margin-top:8px;"></div>
           </div>
@@ -237,28 +236,28 @@
         </div>
 
         <div id="userUploadGuideCard" class="subpanel">
-          <h4>How Your Private Analytics Workspace Works</h4>
-          <p class="muted">Your Google account gets its own isolated storage—other users can never see your uploaded transactions.</p>
+          <h4>How to Export &amp; Analyze Your PDF Statement</h4>
+          <p class="muted">Your Google account gets isolated storage—other users can never see your uploaded PDF transactions.</p>
           <div class="guide-steps">
             <div class="guide-step">
               <span class="guide-step-num">1</span>
               <div>
-                <strong>Export a CSV statement</strong>
-                <span class="muted">Download your transaction CSV from Paytm, Google Takeout (GPay), Razorpay, or NetBanking—or click <em>Blank CSV Template</em>.</span>
+                <strong>Download your statement PDF</strong>
+                <span class="muted">In <strong>Google Pay</strong>: See transaction history &rarr; More &rarr; Get statement. In <strong>Paytm / Bank</strong>: Export statement as PDF (unlocked).</span>
               </div>
             </div>
             <div class="guide-step">
               <span class="guide-step-num">2</span>
               <div>
                 <strong>Drop &amp; import</strong>
-                <span class="muted">Recognizes columns like <code>date</code>, <code>transaction_id</code> / <code>utr</code>, <code>amount</code> (<code>₹</code> supported), <code>status</code>, <code>mode</code>, and <code>description</code>.</span>
+                <span class="muted">We extract every date, time, counterparty name, Paid/Received direction, UPI Transaction ID, and &rupee; amount across all pages.</span>
               </div>
             </div>
             <div class="guide-step">
               <span class="guide-step-num">3</span>
               <div>
                 <strong>Inspect Analytics &amp; Ask AI</strong>
-                <span class="muted">Duplicates are automatically skipped when you re-upload updated statements.</span>
+                <span class="muted">Duplicate UPI Transaction IDs are automatically skipped when you upload newer statements.</span>
               </div>
             </div>
           </div>

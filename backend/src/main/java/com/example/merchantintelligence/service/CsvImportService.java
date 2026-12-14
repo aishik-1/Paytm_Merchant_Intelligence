@@ -60,12 +60,13 @@ public class CsvImportService {
   private final GatewayService gatewayService;
   private final LivePaymentStreamService streamService;
   private final TransactionRepository txRepo;
+  private final PdfStatementParser pdfParser;
 
   public CsvImportService(
       MerchantUserRepository userRepo,
       GatewayService gatewayService,
       LivePaymentStreamService streamService) {
-    this(userRepo, gatewayService, streamService, null);
+    this(userRepo, gatewayService, streamService, null, new PdfStatementParser());
   }
 
   @Autowired
@@ -73,20 +74,25 @@ public class CsvImportService {
       MerchantUserRepository userRepo,
       GatewayService gatewayService,
       LivePaymentStreamService streamService,
-      TransactionRepository txRepo) {
+      TransactionRepository txRepo,
+      PdfStatementParser pdfParser) {
     this.userRepo = userRepo;
     this.gatewayService = gatewayService;
     this.streamService = streamService;
     this.txRepo = txRepo;
+    this.pdfParser = pdfParser != null ? pdfParser : new PdfStatementParser();
   }
 
   public SyncResultResponse importCsv(String ownerSub, MultipartFile file) {
     if (file == null || file.isEmpty()) {
-      throw new IllegalArgumentException("Please select a non-empty CSV file.");
+      throw new IllegalArgumentException("Please select a non-empty PDF or CSV statement file.");
     }
     String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
-    if (!filename.isBlank() && !filename.endsWith(".csv") && !filename.endsWith(".txt")) {
-      throw new IllegalArgumentException("Only .csv files are supported.");
+    String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
+    boolean isPdf = filename.endsWith(".pdf") || contentType.contains("pdf");
+    boolean isCsv = filename.endsWith(".csv") || filename.endsWith(".txt") || contentType.contains("csv");
+    if (!filename.isBlank() && !isPdf && !isCsv) {
+      throw new IllegalArgumentException("Please upload a .pdf statement (or .csv export).");
     }
 
     MerchantUser user = userRepo.findByGoogleSub(ownerSub)
@@ -95,13 +101,13 @@ public class CsvImportService {
 
     List<Transaction> parsed;
     try (InputStream is = file.getInputStream()) {
-      parsed = parseStream(merchantId, is);
+      parsed = isPdf ? pdfParser.parse(merchantId, is) : parseStream(merchantId, is);
     } catch (IOException ex) {
-      throw new IllegalArgumentException("Could not read uploaded CSV file.", ex);
+      throw new IllegalArgumentException("Could not read uploaded statement file.", ex);
     }
 
     if (parsed.isEmpty()) {
-      throw new IllegalArgumentException("CSV file contains no transaction rows.");
+      throw new IllegalArgumentException("Uploaded statement contains no transaction rows.");
     }
 
     List<Transaction> isolated = isolateCrossUserReferenceIds(merchantId, parsed);
@@ -109,12 +115,20 @@ public class CsvImportService {
     isolated.stream().limit(5).forEach(tx ->
         streamService.publishPayment(merchantId, TransactionResponse.from(tx)));
 
+    String sourceType = isPdf ? "PDF" : "CSV";
     String msg = String.format(
-        "Imported %d rows from CSV (%d new, %d already in your workspace).",
-        isolated.size(), inserted, isolated.size() - inserted);
+        "Imported %d transactions from %s (%d new, %d already in your workspace).",
+        isolated.size(), sourceType, inserted, isolated.size() - inserted);
 
     return new SyncResultResponse(
-        merchantId, "CSV_IMPORT", isolated.size(), inserted, isolated.size() - inserted, LocalDateTime.now(), msg);
+        merchantId,
+        isPdf ? "PDF_IMPORT" : "CSV_IMPORT",
+        isolated.size(),
+        inserted,
+        isolated.size() - inserted,
+        LocalDateTime.now(),
+        msg
+    );
   }
 
   List<Transaction> parseStream(String merchantId, InputStream inputStream) throws IOException {

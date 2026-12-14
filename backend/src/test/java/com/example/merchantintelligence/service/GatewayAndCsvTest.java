@@ -130,6 +130,26 @@ class GatewayAndCsvTest {
   }
 
   @Test
+  void csvParserSupportsPaytmGpayAndBankStatementAliases() throws Exception {
+    CsvImportService parser = new CsvImportService(null, null, null);
+    String exportCsv = """
+        "Transaction ID","Date","Particulars","Amount (INR)","Mode","Status"
+        "UTR998877","14/12/2026","rahul@okaxis","₹1,250.50","UPI","Completed"
+        "UTR998878","14-12-2026","Neha Card","Rs. 500","Card","Declined"
+        """;
+
+    List<Transaction> rows = parser.parseStream(
+        "USER_DEMO", new ByteArrayInputStream(exportCsv.getBytes(StandardCharsets.UTF_8)));
+
+    assertThat(rows).hasSize(2);
+    assertThat(rows.get(0).getReferenceId()).isEqualTo("UTR998877");
+    assertThat(rows.get(0).getPaymentChannel()).isEqualTo("GPAY_UPI");
+    assertThat(rows.get(0).getStatus()).isEqualTo("SUCCESS");
+    assertThat(rows.get(1).getPaymentMethod()).isEqualTo("CARD");
+    assertThat(rows.get(1).getStatus()).isEqualTo("FAILED");
+  }
+
+  @Test
   void connectsPaytmSandboxGatewaySimulatesLivePaymentAndImportsCsv() throws Exception {
     // 1. Connect Paytm Sandbox gateway by Merchant ID
     mockMvc.perform(post("/api/gateways/connect")
@@ -190,10 +210,11 @@ class GatewayAndCsvTest {
 
     mockMvc.perform(get("/api/gateways/env-status").header("Authorization", authHeader))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.admin").value(true))
         .andExpect(jsonPath("$.configured").value(true))
         .andExpect(jsonPath("$.keyId").value("rzp_test_unit_demo"));
 
-    // 7. A second Google user cannot view/connect server env keys or hijack another user's merchantId
+    // 7. A second Google user cannot view/connect server env keys, Razorpay portal, or hijack another user's merchantId
     LocalDateTime now = LocalDateTime.now();
     MerchantUser otherUser = userRepository.findByGoogleSub("OTHER-USER-SUB")
         .orElseGet(() -> userRepository.save(new MerchantUser(
@@ -206,10 +227,13 @@ class GatewayAndCsvTest {
             now,
             now
         )));
+    otherUser.switchActiveMerchant("USER_other123", "Other Store");
+    userRepository.save(otherUser);
     String otherAuthHeader = "Bearer " + jwtSessionService.issueToken(otherUser);
 
     mockMvc.perform(get("/api/gateways/env-status").header("Authorization", otherAuthHeader))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.admin").value(false))
         .andExpect(jsonPath("$.configured").value(false))
         .andExpect(jsonPath("$.keyId").value(""));
 
@@ -220,8 +244,26 @@ class GatewayAndCsvTest {
             .header("Authorization", otherAuthHeader)
             .contentType(MediaType.APPLICATION_JSON)
             .content("""
+                {"provider":"RAZORPAY","merchantId":"rzp_test_other","apiSecret":"some_secret"}
+                """))
+        .andExpect(status().isForbidden());
+
+    mockMvc.perform(post("/api/gateways/connect")
+            .header("Authorization", otherAuthHeader)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
                 {"provider":"PAYTM_SANDBOX","merchantId":"PAYTM_PITCH_01","displayName":"Hijack Attempt"}
                 """))
         .andExpect(status().isForbidden());
+
+    // 8. Second user CAN upload their own CSV into their private workspace even with an overlapping reference_id
+    MockMultipartFile otherCsv = new MockMultipartFile(
+        "file", "other.csv", "text/csv", csvBody.getBytes(StandardCharsets.UTF_8));
+    mockMvc.perform(multipart("/api/transactions/import")
+            .file(otherCsv)
+            .header("Authorization", otherAuthHeader))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.merchantId").value("USER_other123"))
+        .andExpect(jsonPath("$.insertedCount").value(1));
   }
 }

@@ -93,6 +93,7 @@ public class GatewayService {
     boolean allowed = isEnvOwner(ownerSub);
     boolean configured = allowed && !envRazorpayKeyId.isBlank() && !envRazorpayKeySecret.isBlank();
     return Map.of(
+        "admin", allowed,
         "configured", configured,
         "keyId", configured ? envRazorpayKeyId : ""
     );
@@ -127,7 +128,9 @@ public class GatewayService {
   public List<GatewayConnectionResponse> listConnections(String ownerSub) {
     MerchantUser user = loadUser(ownerSub);
     String activeId = user.getActiveMerchantId();
+    boolean admin = isEnvOwner(ownerSub);
     return connectionRepo.findByOwnerSubOrderByCreatedAtDesc(ownerSub).stream()
+        .filter(conn -> admin || !"RAZORPAY".equalsIgnoreCase(conn.getProvider()))
         .map(conn -> GatewayConnectionResponse.from(
             conn,
             txRepo.countByMerchantId(conn.getMerchantId()),
@@ -137,6 +140,10 @@ public class GatewayService {
 
   public SyncResultResponse connectAndSync(String ownerSub, ConnectGatewayRequest request) {
     String provider = request.provider().trim().toUpperCase(Locale.ROOT);
+    if ("RAZORPAY".equals(provider) && !isEnvOwner(ownerSub)) {
+      throw new AccessDeniedException(
+          "Razorpay portal is restricted to the workspace admin. Please upload your CSV statement instead.");
+    }
     PaymentGatewayClient client = clientsByProvider.get(provider);
     if (client == null) {
       throw new IllegalArgumentException(
@@ -225,6 +232,11 @@ public class GatewayService {
         .orElseThrow(() -> new IllegalArgumentException(
             "No gateway connection found for merchant ID " + activeMerchantId));
 
+    if ("RAZORPAY".equalsIgnoreCase(connection.getProvider()) && !isEnvOwner(ownerSub)) {
+      throw new AccessDeniedException(
+          "Razorpay portal is restricted to the workspace admin. Please upload your CSV statement instead.");
+    }
+
     PaymentGatewayClient client = clientsByProvider.get(connection.getProvider().toUpperCase(Locale.ROOT));
     if (client == null) {
       throw new IllegalStateException("Unsupported provider: " + connection.getProvider());
@@ -258,6 +270,10 @@ public class GatewayService {
       user.switchActiveMerchant(Transaction.DEFAULT_DEMO_MERCHANT_ID, "Metro Stores");
       userRepo.save(user);
       return;
+    }
+
+    if (target.toLowerCase(Locale.ROOT).startsWith("rzp_") && !isEnvOwner(ownerSub)) {
+      throw new AccessDeniedException("Razorpay workspace is restricted to the admin account.");
     }
 
     GatewayConnection connection = connectionRepo.findByOwnerSubAndMerchantId(ownerSub, target)

@@ -725,22 +725,49 @@ function renderReconciliation(recon) {
 async function loadGateways() {
   const [connections, envStatus] = await Promise.all([
     apiRequest("/gateways"),
-    apiRequest("/gateways/env-status").catch(() => ({ configured: false, keyId: "" })),
+    apiRequest("/gateways/env-status").catch(() => ({ admin: false, configured: false, keyId: "" })),
   ]);
+
+  const isAdmin = Boolean(envStatus?.admin);
+  const adminCard = document.getElementById("adminRazorpayCard");
+  const guideCard = document.getElementById("userUploadGuideCard");
+  const syncBtn = document.getElementById("syncGatewayBtn");
+  const switcher = document.getElementById("merchantSwitcher");
+
+  adminCard.classList.toggle("hidden", !isAdmin);
+  guideCard.classList.toggle("hidden", isAdmin);
+  syncBtn.classList.toggle("hidden", !isAdmin);
+  switcher.classList.toggle("hidden", !isAdmin);
+
+  const navLink = document.getElementById("navSourcesLink");
+  const sideNote = document.getElementById("sidebarEnvNote");
+  const eyebrow = document.getElementById("sourcesEyebrow");
+  const heading = document.getElementById("sourcesHeading");
+  if (isAdmin) {
+    navLink.textContent = "Razorpay & CSV";
+    sideNote.innerHTML = "&#9679; Admin · Razorpay + CSV";
+    eyebrow.textContent = "ADMIN PORTAL & STATEMENT IMPORT";
+    heading.textContent = "Razorpay History Sync & CSV Statement Upload";
+  } else {
+    navLink.textContent = "Import CSV";
+    sideNote.innerHTML = "&#9679; Private CSV workspace";
+    eyebrow.textContent = "STATEMENT IMPORT";
+    heading.textContent = "Upload Your Transaction History (CSV)";
+  }
 
   const activeMerchant = state.session?.user?.activeMerchantId || "DEMO_STORE";
 
   const envBox = document.getElementById("envRazorpayBox");
   const envLabel = document.getElementById("envRazorpayKeyLabel");
-  if (envStatus?.configured && envStatus?.keyId) {
+  if (isAdmin && envStatus?.configured && envStatus?.keyId) {
     envLabel.textContent = `Key ID: ${envStatus.keyId} (secrets stay server-side)`;
     envBox.classList.remove("hidden");
   } else {
     envBox.classList.add("hidden");
   }
 
-  // Automatically leave the empty fallback workspace when this user owns a Razorpay connection (or is the configured admin).
-  if ((activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) && !autoSwitchedFromDemo) {
+  // Only the admin user can auto-switch into connected or env-configured Razorpay accounts.
+  if (isAdmin && (activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) && !autoSwitchedFromDemo) {
     const preferredConn = connections.find((c) => c.provider === "RAZORPAY") || connections[0];
     if (preferredConn) {
       autoSwitchedFromDemo = true;
@@ -754,11 +781,10 @@ async function loadGateways() {
     }
   }
 
-  const switcher = document.getElementById("merchantSwitcher");
   const options = [];
   if (connections.length === 0 || activeMerchant === "DEMO_STORE" || activeMerchant.startsWith("USER_")) {
     const fallbackVal = activeMerchant.startsWith("USER_") ? activeMerchant : "DEMO_STORE";
-    options.push(`<option value="${escapeHtml(fallbackVal)}">Personal Workspace (Connect Razorpay or CSV)</option>`);
+    options.push(`<option value="${escapeHtml(fallbackVal)}">Personal Workspace (CSV Upload)</option>`);
   }
   connections.forEach((conn) => {
     options.push(
@@ -885,10 +911,27 @@ async function handleCsvUpload() {
     });
     statusEl.textContent = result.message;
     fileInput.value = "";
+    const fileLabel = document.getElementById("csvFileLabel");
+    if (fileLabel) {
+      fileLabel.textContent = "No file selected · up to 500 rows per upload";
+    }
     await loadDashboard();
   } catch (err) {
     statusEl.textContent = `CSV import failed: ${err.message}`;
   }
+}
+
+function downloadCsvTemplate() {
+  const template = [
+    "reference_id,customer_label,payment_method,payment_channel,amount,status,failure_reason,settlement_status,transaction_time",
+  ].join("\n");
+  const blob = new Blob([template + "\n"], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "transactions_template.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 async function loadDashboard() {
@@ -905,6 +948,11 @@ async function loadDashboard() {
     document.getElementById("totalCount").textContent = dashboard.totalTransactions;
     document.getElementById("successRate").textContent = `${dashboard.successRate}%`;
     document.getElementById("failedCount").textContent = dashboard.failedTransactions;
+
+    const emptyBanner = document.getElementById("emptyWorkspaceBanner");
+    if (emptyBanner) {
+      emptyBanner.classList.toggle("hidden", Number(dashboard.totalTransactions || 0) > 0);
+    }
 
     document.getElementById("topMethod").textContent = `Leading method: ${insights.topPaymentMethod}`;
     document.getElementById("insightText").textContent = insights.message;
@@ -976,7 +1024,47 @@ document.getElementById("merchantSwitcher").addEventListener("change", (e) => {
 });
 document.getElementById("connectGatewayForm").addEventListener("submit", handleConnectGateway);
 document.getElementById("uploadCsvBtn").addEventListener("click", handleCsvUpload);
+document.getElementById("downloadTemplateBtn").addEventListener("click", downloadCsvTemplate);
 document.getElementById("syncEnvRazorpayBtn").addEventListener("click", handleSyncEnvRazorpay);
+
+const csvInputEl = document.getElementById("csvFileInput");
+const csvDropzoneEl = document.getElementById("csvDropzone");
+const csvFileLabelEl = document.getElementById("csvFileLabel");
+
+function updateSelectedCsvLabel(file) {
+  if (!csvFileLabelEl) return;
+  if (!file) {
+    csvFileLabelEl.textContent = "No file selected · up to 500 rows per upload";
+    return;
+  }
+  const kb = Math.max(1, Math.round(file.size / 1024));
+  csvFileLabelEl.textContent = `Selected: ${file.name} (${kb} KB)`;
+}
+
+csvInputEl.addEventListener("change", () => {
+  updateSelectedCsvLabel(csvInputEl.files?.[0]);
+});
+
+if (csvDropzoneEl) {
+  csvDropzoneEl.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    csvDropzoneEl.classList.add("drag-over");
+  });
+  csvDropzoneEl.addEventListener("dragleave", () => {
+    csvDropzoneEl.classList.remove("drag-over");
+  });
+  csvDropzoneEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    csvDropzoneEl.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      csvInputEl.files = dt.files;
+      updateSelectedCsvLabel(file);
+    }
+  });
+}
 document.getElementById("reconFilter").addEventListener("change", renderReconciliationExceptions);
 
 document.querySelectorAll(".seg-btn").forEach((btn) => {

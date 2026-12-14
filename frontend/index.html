@@ -64,14 +64,14 @@
     </div>
     <nav>
       <a class="active" href="#overview">Overview</a>
-      <a href="#gateways">Gateways &amp; Live Feed</a>
+      <a id="navSourcesLink" href="#gateways">Import CSV</a>
       <a href="#smart-analytics">Smart Analytics</a>
       <a href="#growth-insights">Growth Insights</a>
       <a href="#reconciliation">Reconciliation</a>
       <a href="#transactions">Transactions</a>
       <a href="#assistant">AI Assistant</a>
     </nav>
-    <small class="side-note">&#9679; Live Razorpay &amp; CSV workspace</small>
+    <small id="sidebarEnvNote" class="side-note">&#9679; Private user workspace</small>
   </aside>
 
   <main id="overview">
@@ -92,10 +92,18 @@
         <p>Payment mix performance, transaction health, and live Razorpay history analytics.</p>
       </div>
       <div class="welcome-actions">
-        <button id="syncGatewayBtn" class="btn-primary-sm" type="button">&#8635; Sync Razorpay</button>
+        <button id="syncGatewayBtn" class="btn-primary-sm hidden" type="button">&#8635; Sync Razorpay</button>
         <button id="refresh" class="btn-secondary" type="button">&#8635; Refresh</button>
       </div>
     </section>
+
+    <div id="emptyWorkspaceBanner" class="welcome-empty-banner hidden">
+      <div>
+        <strong>Your private analytics workspace is empty</strong>
+        <span>Upload a CSV statement from Paytm, GPay, Razorpay, or your bank to generate charts, failure diagnostics, and AI insights.</span>
+      </div>
+      <a href="#gateways" class="btn-primary-sm" style="text-decoration:none;">Upload CSV Statement &darr;</a>
+    </div>
 
     <section class="metrics">
       <article>
@@ -161,19 +169,19 @@
     <section class="panel" id="gateways">
       <div class="panel-head">
         <div>
-          <small>RAZORPAY &amp; STATEMENT IMPORT</small>
-          <h3>Razorpay History Sync, Live Stream &amp; CSV Import</h3>
+          <small id="sourcesEyebrow">STATEMENT IMPORT</small>
+          <h3 id="sourcesHeading">Upload Your Transaction History (CSV)</h3>
         </div>
-        <select id="merchantSwitcher" aria-label="Switch active merchant workspace">
+        <select id="merchantSwitcher" class="hidden" aria-label="Switch active merchant workspace">
           <option value="">Loading workspace...</option>
         </select>
       </div>
 
       <div class="grid">
-        <div class="subpanel">
-          <h4>Fetch Razorpay Transaction History</h4>
+        <div id="adminRazorpayCard" class="subpanel hidden">
+          <h4>Admin Razorpay Portal</h4>
           <p class="muted" style="margin-bottom:10px;">
-            Read-only API pull from your Razorpay account for payment mix, failure diagnostics, and settlement reconciliation.
+            Restricted to admin (<code>ziyadparkar01@gmail.com</code>). Pull read-only Razorpay payment history for analytics.
           </p>
           <div id="envRazorpayBox" class="env-sync-box hidden">
             <div>
@@ -200,30 +208,59 @@
           <div id="connectedGatewaysList" class="gateway-list"></div>
         </div>
 
-        <div class="subpanel">
-          <h4>Where to Pay (Test Mode) &amp; CSV Import</h4>
-          <div class="env-sync-box">
-            <div>
-              <strong>How to generate real Razorpay test transactions</strong>
-              <span class="muted">
-                1. Open Razorpay Dashboard (Test Mode) &rarr; Payment Links &rarr; Create Payment Link.<br>
-                2. Open the payment link, pay with UPI <code>success@razorpay</code> (or test card + OTP <code>1234</code>).<br>
-                3. Come back here and click <strong>Sync Razorpay</strong> to pull the <code>pay_...</code> history.
-              </span>
-            </div>
+        <div id="csvImportCard" class="subpanel">
+          <h4>Upload CSV Statement</h4>
+          <p class="muted">Import transactions privately into your own workspace (supports Paytm, GPay, Razorpay &amp; Bank CSV exports).</p>
+          <div class="csv-format-pills">
+            <span class="format-pill">Paytm CSV</span>
+            <span class="format-pill">GPay / UPI Export</span>
+            <span class="format-pill">Bank Statement CSV</span>
+            <span class="format-pill">Private Workspace</span>
           </div>
 
-          <div class="csv-box">
-            <strong>Import CSV Statement (Razorpay / Bank Export)</strong>
+          <div id="csvDropzone" class="csv-box">
+            <label for="csvFileInput" class="csv-drop-hint">
+              <span class="csv-drop-title">Click to choose a .csv file or drag &amp; drop here</span>
+              <span id="csvFileLabel" class="muted">No file selected &middot; up to 500 rows per upload</span>
+            </label>
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden">
             <div class="csv-controls">
-              <input id="csvFileInput" type="file" accept=".csv,text/csv">
-              <button id="uploadCsvBtn" class="btn-secondary" type="button">Upload CSV</button>
+              <button id="uploadCsvBtn" class="btn-primary-sm" type="button">Import CSV Statement</button>
+              <button id="downloadTemplateBtn" class="btn-secondary" type="button">Blank CSV Template</button>
             </div>
-            <div id="csvStatusMsg" class="muted"></div>
+            <div id="csvStatusMsg" class="muted" style="margin-top:8px;"></div>
           </div>
 
           <div id="liveFeedLog" class="live-feed-log">
-            <span class="muted">Live payment events will appear here automatically.</span>
+            <span class="muted">Imported &amp; synced payment events appear here automatically.</span>
+          </div>
+        </div>
+
+        <div id="userUploadGuideCard" class="subpanel">
+          <h4>How Your Private Analytics Workspace Works</h4>
+          <p class="muted">Your Google account gets its own isolated storage—other users can never see your uploaded transactions.</p>
+          <div class="guide-steps">
+            <div class="guide-step">
+              <span class="guide-step-num">1</span>
+              <div>
+                <strong>Export a CSV statement</strong>
+                <span class="muted">Download your transaction CSV from Paytm, Google Takeout (GPay), Razorpay, or NetBanking—or click <em>Blank CSV Template</em>.</span>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="guide-step-num">2</span>
+              <div>
+                <strong>Drop &amp; import</strong>
+                <span class="muted">Recognizes columns like <code>date</code>, <code>transaction_id</code> / <code>utr</code>, <code>amount</code> (<code>₹</code> supported), <code>status</code>, <code>mode</code>, and <code>description</code>.</span>
+              </div>
+            </div>
+            <div class="guide-step">
+              <span class="guide-step-num">3</span>
+              <div>
+                <strong>Inspect Analytics &amp; Ask AI</strong>
+                <span class="muted">Duplicates are automatically skipped when you re-upload updated statements.</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

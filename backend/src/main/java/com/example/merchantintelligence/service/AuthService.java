@@ -12,6 +12,7 @@ import com.example.merchantintelligence.security.JwtSessionService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -27,18 +28,31 @@ public class AuthService {
 
   private final String googleClientId;
   private final Boolean explicitDemoLoginFlag;
+  private final String adminEmail;
   private final MerchantUserRepository userRepository;
   private final GoogleTokenVerifier googleTokenVerifier;
   private final JwtSessionService jwtSessionService;
 
   public AuthService(
+      String googleClientId,
+      String demoLoginFlag,
+      MerchantUserRepository userRepository,
+      GoogleTokenVerifier googleTokenVerifier,
+      JwtSessionService jwtSessionService) {
+    this(googleClientId, demoLoginFlag, "", userRepository, googleTokenVerifier, jwtSessionService);
+  }
+
+  @Autowired
+  public AuthService(
       @Value("${app.auth.google-client-id:}") String googleClientId,
       @Value("${app.auth.demo-login-enabled:}") String demoLoginFlag,
+      @Value("${app.admin.email:ziyadparkar01@gmail.com}") String adminEmail,
       MerchantUserRepository userRepository,
       GoogleTokenVerifier googleTokenVerifier,
       JwtSessionService jwtSessionService) {
     this.googleClientId = googleClientId == null ? "" : googleClientId.trim();
     this.explicitDemoLoginFlag = parseOptionalBoolean(demoLoginFlag);
+    this.adminEmail = adminEmail == null ? "" : adminEmail.trim();
     this.userRepository = userRepository;
     this.googleTokenVerifier = googleTokenVerifier;
     this.jwtSessionService = jwtSessionService;
@@ -77,7 +91,10 @@ public class AuthService {
       user.switchActiveMerchant(privateWorkspaceId(claims.subject()), claims.fullName());
     } else {
       user.recordLogin(claims.fullName(), claims.pictureUrl(), now);
-      if (Transaction.DEFAULT_DEMO_MERCHANT_ID.equalsIgnoreCase(user.getActiveMerchantId())) {
+      String currentMerchant = user.getActiveMerchantId();
+      boolean shouldIsolate = Transaction.DEFAULT_DEMO_MERCHANT_ID.equalsIgnoreCase(currentMerchant)
+          || (!isAdminEmail(claims.email()) && currentMerchant.toLowerCase().startsWith("rzp_"));
+      if (shouldIsolate) {
         user.switchActiveMerchant(privateWorkspaceId(claims.subject()), claims.fullName());
       }
     }
@@ -127,6 +144,10 @@ public class AuthService {
     }
     // Allow local demo preview automatically only until a real Google Client ID is configured.
     return !isGoogleEnabled();
+  }
+
+  private boolean isAdminEmail(String email) {
+    return !adminEmail.isBlank() && email != null && adminEmail.equalsIgnoreCase(email.trim());
   }
 
   private String privateWorkspaceId(String subject) {

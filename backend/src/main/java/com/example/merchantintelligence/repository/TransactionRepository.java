@@ -51,6 +51,11 @@ public interface TransactionRepository
   @Query("SELECT t.referenceId FROM Transaction t WHERE t.referenceId IN :refs")
   List<String> findExistingReferenceIds(@Param("refs") Collection<String> refs);
 
+  @Query("SELECT t.referenceId FROM Transaction t WHERE t.referenceId IN :refs AND t.merchantId <> :merchantId")
+  List<String> findReferenceIdsOwnedByOtherMerchants(
+      @Param("refs") Collection<String> refs,
+      @Param("merchantId") String merchantId);
+
   @Query("SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t WHERE UPPER(t.status) = UPPER(:status)")
   BigDecimal sumAmountByStatus(@Param("status") String status);
 

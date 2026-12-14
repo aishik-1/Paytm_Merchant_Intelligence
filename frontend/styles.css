@@ -993,12 +993,115 @@ footer {
 }
 
 .csv-box {
-  margin-top: 12px;
-  padding: 10px 12px;
+  margin-top: 4px;
+  padding: 14px;
   background: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
   font-size: 12px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.csv-box.drag-over {
+  border-color: var(--brand-primary);
+  background: #f0f8ff;
+}
+
+.csv-drop-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.csv-drop-hint:hover {
+  background: #eef6fc;
+}
+
+.csv-drop-title {
+  font-weight: 600;
+  color: var(--text-heading);
+  font-size: 13px;
+}
+
+.csv-format-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.format-pill {
+  background: #eef6fc;
+  color: var(--brand-primary);
+  border: 1px solid #d2e7f9;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.welcome-empty-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, #eef6fc 0%, #f8fafc 100%);
+  border: 1px solid #c5dff4;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+
+.welcome-empty-banner strong {
+  display: block;
+  color: var(--text-heading);
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+
+.welcome-empty-banner span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.guide-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.guide-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .env-sync-box {

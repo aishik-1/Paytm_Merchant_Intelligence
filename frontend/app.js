@@ -44,13 +44,28 @@ function clearSession() {
 function showAuthError(message) {
   const statusEl = document.getElementById("authStatus");
   statusEl.textContent = message;
+  statusEl.classList.remove("hidden", "info");
+}
+
+function showAuthInfo(message) {
+  const statusEl = document.getElementById("authStatus");
+  statusEl.textContent = message;
   statusEl.classList.remove("hidden");
+  statusEl.classList.add("info");
 }
 
 function clearAuthError() {
   const statusEl = document.getElementById("authStatus");
   statusEl.textContent = "";
   statusEl.classList.add("hidden");
+  statusEl.classList.remove("info");
+}
+
+function setWarmupStatus(message, isReady = false) {
+  const el = document.getElementById("backendWarmupStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.toggle("ready", isReady);
 }
 
 function initialsFor(name) {
@@ -93,13 +108,15 @@ function showWorkspace(user) {
 }
 
 async function handleGoogleCredentialResponse(response) {
-  clearAuthError();
+  showAuthInfo("Signing in with Google and connecting to backend...");
   try {
     const auth = await apiRequest("/auth/google", {
       method: "POST",
       body: JSON.stringify({ idToken: response.credential }),
       skipAuthHeader: true,
+      retries: 1,
     });
+    clearAuthError();
     saveSession(auth);
     showWorkspace(auth.user);
     await loadDashboard();
@@ -108,9 +125,15 @@ async function handleGoogleCredentialResponse(response) {
   }
 }
 
-function renderGoogleSignInButton(clientId, retries = 15) {
+let googleButtonRenderedFor = "";
+
+function renderGoogleSignInButton(clientId, retries = 20) {
+  if (!clientId || googleButtonRenderedFor === clientId) {
+    return;
+  }
   const container = document.getElementById("googleBtnContainer");
   if (window.google?.accounts?.id) {
+    googleButtonRenderedFor = clientId;
     container.innerHTML = "";
     window.google.accounts.id.initialize({
       client_id: clientId,
@@ -129,7 +152,9 @@ function renderGoogleSignInButton(clientId, retries = 15) {
   if (retries > 0) {
     setTimeout(() => renderGoogleSignInButton(clientId, retries - 1), 250);
   } else {
-    showAuthError("Google Identity script could not load. Check your internet connection.");
+    showAuthError(
+      "Google Sign-In script was blocked or failed to load. If using Brave or an ad blocker, allow Google scripts for this site and refresh."
+    );
   }
 }
 
@@ -175,7 +200,7 @@ function escapeHtml(value) {
 }
 
 async function apiRequest(path, options = {}) {
-  const { skipAuthHeader = false, ...fetchOptions } = options;
+  const { skipAuthHeader = false, retries = 0, timeoutMs = 45000, ...fetchOptions } = options;
   const headers = {
     "Content-Type": "application/json",
     ...(fetchOptions.headers || {}),
@@ -185,33 +210,58 @@ async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${state.session.token}`;
   }
 
-  const response = await fetch(API_BASE + path, {
-    ...fetchOptions,
-    headers,
-  });
-
-  if (response.status === 401 && !skipAuthHeader) {
-    clearSession();
-    showLoginGate();
-    showAuthError("Your session expired. Please sign in again.");
-    throw new Error("Unauthorized");
-  }
-
-  if (!response.ok) {
-    const rawBody = await response.text();
-    let errorMessage = rawBody || `Request failed (${response.status})`;
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const parsed = JSON.parse(rawBody);
-      if (parsed && parsed.message) {
-        errorMessage = parsed.message;
-      }
-    } catch {
-      // Keep rawBody fallback when response is not JSON
-    }
-    throw new Error(errorMessage);
-  }
+      const response = await fetch(API_BASE + path, {
+        ...fetchOptions,
+        headers,
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
 
-  return response.json();
+      if (response.status === 401 && !skipAuthHeader) {
+        clearSession();
+        showLoginGate();
+        showAuthError("Your session expired. Please sign in again.");
+        throw new Error("Unauthorized");
+      }
+
+      if ([502, 503, 504].includes(response.status) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+
+      if (!response.ok) {
+        const rawBody = await response.text();
+        let errorMessage = rawBody || `Request failed (${response.status})`;
+        try {
+          const parsed = JSON.parse(rawBody);
+          if (parsed && parsed.message) {
+            errorMessage = parsed.message;
+          }
+        } catch {
+          // Keep rawBody fallback when response is not JSON
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    } catch (err) {
+      clearTimeout(timer);
+      lastError = err.name === "AbortError"
+        ? new Error("Backend is still waking up (request timed out). Please try again.")
+        : err;
+      if (attempt < retries && lastError.message !== "Unauthorized") {
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      throw lastError;
+    }
+  }
+  throw lastError;
 }
 
 function renderSalesChart(periodMetrics) {
@@ -720,17 +770,50 @@ document.querySelectorAll(".chip").forEach((chip) => {
 
 async function initializeApp() {
   clearAuthError();
-  try {
-    const config = await apiRequest("/auth/config", { skipAuthHeader: true });
-    state.authConfig = config;
+  showLoginGate();
 
-    const clientId = config.googleClientId || window.APP_CONFIG?.GOOGLE_CLIENT_ID || "";
+  // Render Google Sign-In immediately if Client ID is known locally/from config.js
+  // so the login screen never appears blank while a sleeping backend wakes up.
+  const preconfiguredClientId = window.APP_CONFIG?.GOOGLE_CLIENT_ID || "";
+  if (preconfiguredClientId) {
+    document.getElementById("googleSetupHint").classList.add("hidden");
+    renderGoogleSignInButton(preconfiguredClientId);
+  }
+
+  const stored = loadStoredSession();
+  if (stored?.token && stored?.user) {
+    state.session = stored;
+    showWorkspace(stored.user);
+    setWarmupStatus("Verifying session...", false);
+    try {
+      const profile = await apiRequest("/auth/me", { retries: 1 });
+      saveSession({ token: stored.token, user: profile });
+      applyUserProfile(profile);
+      await loadDashboard();
+      return;
+    } catch {
+      clearSession();
+      showLoginGate();
+    }
+  }
+
+  setWarmupStatus("Waking up backend server (free tier may take ~45–60s)...");
+  try {
+    const config = await apiRequest("/auth/config", {
+      skipAuthHeader: true,
+      retries: 1,
+      timeoutMs: 45000,
+    });
+    state.authConfig = config;
+    setWarmupStatus("Backend server connected", true);
+
+    const clientId = config.googleClientId || preconfiguredClientId;
     const setupHint = document.getElementById("googleSetupHint");
 
     if (config.googleEnabled && clientId) {
       setupHint.classList.add("hidden");
       renderGoogleSignInButton(clientId);
-    } else {
+    } else if (!preconfiguredClientId) {
       setupHint.classList.remove("hidden");
     }
 
@@ -743,25 +826,11 @@ async function initializeApp() {
       demoBtn.classList.add("hidden");
       demoDivider.classList.add("hidden");
     }
-
-    const stored = loadStoredSession();
-    if (stored?.token) {
-      state.session = stored;
-      try {
-        const profile = await apiRequest("/auth/me");
-        saveSession({ token: stored.token, user: profile });
-        showWorkspace(profile);
-        await loadDashboard();
-        return;
-      } catch {
-        clearSession();
-      }
-    }
-
-    showLoginGate();
   } catch (err) {
-    showLoginGate();
-    showAuthError(`Could not reach backend auth service. Start Spring Boot and MySQL. (${err.message})`);
+    setWarmupStatus("Backend server unreachable — click Retry or wait a moment.");
+    showAuthError(
+      `Could not reach backend server yet (${err.message}). If Render was sleeping, wait 20s and refresh the page.`
+    );
   }
 }
 
